@@ -4,8 +4,18 @@
 // secret shared only through the in-person QR invite; every event's content is
 // NIP-44 encrypted with it, so relays (and anyone else) see only opaque blobs
 // tagged with the random game id.
+//
+// Being a good relay citizen:
+//  - every event carries a NIP-40 expiration (EXPIRY_DAYS) and a NIP-31 alt tag
+//  - finished games are not subscribed to; nothing is re-sent for them
+//  - once per run, after a relay finishes sending what it has, only the events
+//    it is missing (for active, unexpired games) are sent to that relay
+//  - removing a game can send NIP-09 deletion requests for your own events
+//  - on start, games won CLEANUP_AFTER_WIN_DAYS ago or idle for EXPIRY_DAYS get a
+//    deletion request for your own events (once per game). This also cleans up
+//    events from older app versions, which had no expiration tag.
 
-import { KIND, DEFAULT_RELAYS, INVITE_PREFIX } from './config.js';
+import { KIND, DEFAULT_RELAYS, INVITE_PREFIX, EXPIRY_DAYS, CLEANUP_AFTER_WIN_DAYS } from './config.js';
 import { signEvent, verify, encryptWith, decryptWith } from './nostr.js';
 import { store } from './storage.js';
 import { randomHex, isHex } from './util.js';
@@ -22,13 +32,15 @@ export class Sessions {
     this.dec = new Map();    // game id -> Map(event id -> { id, pubkey, created_at, p })
     this.states = new Map(); // game id -> memoized state
     this.persistTimers = new Map();
+    this.seenOn = new Map(); // event id -> Set(relay url) that sent it to us this run
+    this.repaired = new Set(); // relay urls already repaired this run
     for (const s of this.list) this.initMaps(s.id);
     for (const s of this.list) for (const ev of store.get('ev:' + s.id, [])) this.ingest(ev, true);
     this.sub = null;
     this.resubscribe();
-    // Re-send everything we know so events survive relays that dropped them.
-    setTimeout(() => this.republishAll(), 4000);
     for (const s of this.list) this.maybeLock(s.id);
+    // Give relays a moment to connect, then tidy up old games.
+    setTimeout(() => this.cleanup(), 15000);
   }
 
   initMaps(id) {
@@ -41,9 +53,14 @@ export class Sessions {
   onChange(cb) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
   emit(id) { for (const cb of this.listeners) cb(id); }
 
+  // Games still worth syncing: not won yet. (Finished games stay readable from the local cache.)
+  active() {
+    return this.list.filter((s) => { const st = this.state(s.id); return st && st.phase !== 'victory'; });
+  }
+
   relays() {
     const all = new Set(store.get('relays', DEFAULT_RELAYS));
-    for (const s of this.list) for (const r of s.relays || []) all.add(r);
+    for (const s of this.active()) for (const r of s.relays || []) all.add(r);
     return [...all];
   }
 
@@ -51,9 +68,28 @@ export class Sessions {
     this.pool.setRelays(this.relays());
     if (this.sub) this.sub.close();
     this.sub = null;
-    const ids = this.list.map((s) => s.id);
+    const ids = this.active().map((s) => s.id);
     if (!ids.length) return;
-    this.sub = this.pool.subscribe({ kinds: [KIND], '#s': ids }, (ev) => this.ingest(ev));
+    this.sub = this.pool.subscribe({ kinds: [KIND], '#s': ids }, (ev, url) => this.ingest(ev, false, url), (url) => this.repair(url));
+  }
+
+  // Called once per relay per run, after it has sent everything it has for our
+  // games: send it only the events it is missing, rate-limited by the pool.
+  repair(url) {
+    if (this.repaired.has(url)) return;
+    this.repaired.add(url);
+    const now = Math.floor(Date.now() / 1000);
+    let n = 0;
+    for (const s of this.active()) {
+      for (const ev of this.raw.get(s.id).values()) {
+        const seen = this.seenOn.get(ev.id);
+        if (seen && seen.has(url)) continue;
+        if (expiresAt(ev) <= now) continue;
+        this.pool.publishTo(url, ev);
+        n++;
+      }
+    }
+    if (n) console.info('[sync] re-sending', n, 'missing events to', url);
   }
 
   add(s) {
@@ -104,7 +140,11 @@ export class Sessions {
     return d.i;
   }
 
-  ingest(ev, fromCache = false) {
+  ingest(ev, fromCache = false, url = null) {
+    if (url && ev && ev.id) {
+      if (!this.seenOn.has(ev.id)) this.seenOn.set(ev.id, new Set());
+      this.seenOn.get(ev.id).add(url);
+    }
     if (!ev || ev.kind !== KIND || !Array.isArray(ev.tags)) return;
     const tag = ev.tags.find((t) => t[0] === 's');
     const s = tag && this.get(tag[1]);
@@ -142,13 +182,55 @@ export class Sessions {
     const s = this.get(id);
     if (!s) return;
     const content = encryptWith(JSON.stringify({ ...payload, sid: id }), s.key);
-    const ev = signEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [['s', id]], content }, this.identity.sk);
+    const now = Math.floor(Date.now() / 1000);
+    const ev = signEvent({
+      kind: KIND, created_at: now, content,
+      tags: [
+        ['s', id],
+        ['expiration', String(now + EXPIRY_DAYS * 86400)],
+        ['alt', 'Boss Rush game event (encrypted, for its players only)'],
+      ],
+    }, this.identity.sk);
     this.ingest(ev);
     this.pool.publish(ev);
   }
 
-  republishAll() {
-    for (const raw of this.raw.values()) for (const ev of raw.values()) this.pool.publish(ev);
+  // Ask relays to delete our events for games that no longer need them:
+  // won a while ago (teammates have had time to sync the ending) or long idle.
+  // Every phone keeps its own copy, so nothing is lost locally. Once per game.
+  cleanup(nowMs = Date.now()) {
+    const now = Math.floor(nowMs / 1000);
+    const done = new Set(store.get('cleaned', []));
+    let games = 0, events = 0;
+    for (const s of this.list) {
+      if (done.has(s.id)) continue;
+      const evs = [...this.dec.get(s.id).values()];
+      if (!evs.length) continue;
+      const last = Math.max(...evs.map((e) => e.created_at));
+      const won = this.state(s.id).phase === 'victory' && now - last > CLEANUP_AFTER_WIN_DAYS * 86400;
+      const idle = now - last > EXPIRY_DAYS * 86400;
+      if (!won && !idle) continue;
+      events += this.requestDeletion(s.id);
+      games++;
+      done.add(s.id);
+    }
+    store.set('cleaned', [...done]);
+    if (games) console.info('[cleanup] asked relays to delete', events, 'of our events from', games, 'old games');
+    return { games, events };
+  }
+
+  // NIP-09: ask relays to delete this player's own events for a game.
+  // Only the author can request deletion, so each player deletes their own.
+  requestDeletion(id) {
+    const mine = [...(this.raw.get(id) || new Map()).values()].filter((e) => e.pubkey === this.identity.pk).map((e) => e.id);
+    for (let i = 0; i < mine.length; i += 100) {
+      const ev = signEvent({
+        kind: 5, created_at: Math.floor(Date.now() / 1000), content: 'Boss Rush game removed',
+        tags: [...mine.slice(i, i + 100).map((eid) => ['e', eid]), ['k', String(KIND)]],
+      }, this.identity.sk);
+      this.pool.publish(ev);
+    }
+    return mine.length;
   }
 
   state(id) {
@@ -161,4 +243,9 @@ export class Sessions {
     }
     return st;
   }
+}
+
+function expiresAt(ev) {
+  const t = ev.tags.find((x) => x[0] === 'expiration');
+  return t ? Number(t[1]) : Infinity;
 }

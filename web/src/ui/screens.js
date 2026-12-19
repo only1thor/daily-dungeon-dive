@@ -186,7 +186,12 @@ export function profileScreen(app) {
       btn('Copy nsec', (e) => copyText(id.nsec, e.target))),
     h('label', {}, 'Relays (one per line)'),
     relaysIn,
-    h('ul', { class: 'relay-list small' }, (st.relays || []).map((r) => h('li', {}, h('span', { class: r.open ? 'ok' : 'bad' }, r.open ? '●' : '○'), ' ', r.url))),
+    h('ul', { class: 'relay-list small' }, (st.relays || []).map((r) => h('li', {},
+      h('span', { class: r.open && !r.blocked ? 'ok' : 'bad' }, r.open ? '●' : '○'), ' ', r.url,
+      r.blocked ? h('div', { class: 'bad' }, '  refuses our events: ' + r.blocked) : null,
+      r.paused ? h('div', { class: 'muted' }, '  asked us to slow down, pausing') : null,
+      r.queued ? h('span', { class: 'muted' }, ' (' + r.queued + ' waiting)') : null))),
+    h('p', { class: 'muted small' }, 'Events are sent at most 2 per second per relay, expire after 90 days, and are only re-sent to relays that are missing them.'),
     btn('Save relays', () => {
       const list = relaysIn.value.split(/\s+/).map((s) => s.trim()).filter((s) => /^wss?:\/\//.test(s));
       store.set('relays', list.length ? list : DEFAULT_RELAYS);

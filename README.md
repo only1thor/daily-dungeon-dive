@@ -55,10 +55,25 @@ of its games, and the game state is recomputed from those events by a determinis
 simulation (`web/src/game.js`). Randomness is seeded from the game id, fight and round,
 so all three phones get identical results. Clients are trusted not to cheat.
 
-**Sync.** Apps subscribe to their game ids on all relays (their own list plus the
-game's) and cache events locally. On start they send every known event to the relays
-again, so a game survives a relay dropping old events. Players who come back later
-catch up from the relays.
+**Sync.** Apps subscribe to their unfinished games on all relays (their own list plus
+the game's) and cache events locally. Players who come back later catch up from the relays.
+
+**Being polite to relays** (`web/src/relay.js`, `web/src/session.js`):
+
+- **Rate limit:** at most 2 events per second per relay, with bursts of up to 6.
+- **Relay replies:** `rate-limited:` pauses sending to that relay for 90 s. `blocked:`,
+  `restricted:`, `auth-required:` and `pow:` stop sending to it for the rest of the run.
+  Profile & relays shows each relay's status.
+- **Reconnects:** back off exponentially (3 s up to 5 min, with jitter). After the first
+  full sync, reconnects only ask for recent events (`since`).
+- **Repair:** once per run, after a relay has sent what it has, it gets only the events
+  it is missing, and only for unfinished games.
+- **Expiration:** every event has a NIP-40 `expiration` 90 days out, plus a NIP-31 `alt`
+  tag describing it.
+- **Cleanup:** on start, each app sends NIP-09 deletion requests for its own events in
+  games won more than 14 days ago, or idle for 90 days (once per game). This also covers
+  events from older versions, which had no expiration. Removing a game offers to send
+  deletion requests right away. Phones keep their own copies, so the game stays viewable.
 
 ## Gameplay (MVP)
 
@@ -95,6 +110,7 @@ whiteboard/               brainstorming board used to design the game
 
 - The secret key is in WebView localStorage, not the Android Keystore.
 - No notifications yet: you see "Your move" when you open the app.
-- Relays may rate-limit or drop events. Re-publishing on start covers most of this.
+- A device that is offline for more than 90 days, or for 14 days after a win, may find
+  the events gone from relays. It still has its own copy, but a brand-new install could not rebuild that game.
   You can change the relay list under Profile & relays.
 - `assembleRelease` is signed with the debug key; set up a real keystore before distributing.

@@ -108,6 +108,14 @@ const finals = players.map((p) => as(p, (s) => s.state(game.id)));
 assert.deepEqual(finals[1], finals[0]);
 assert.deepEqual(finals[2], finals[0]);
 assert.ok(!leak(), 'relay saw plaintext');
+// after a win: no cleanup right away, deletion request of own events after 14 days, only once
+assert.equal(as(A, (s) => s.cleanup()).games, 0);
+const twoWeeks = Date.now() + 15 * 86400 * 1000;
+const cleaned = as(A, (s) => s.cleanup(twoWeeks));
+assert.equal(cleaned.games, 1);
+assert.equal(cleaned.events, [...relay.events].filter((e) => e.kind === KIND && e.pubkey === A.id.pk).length);
+assert.equal(as(A, (s) => s.cleanup(twoWeeks)).games, 0);
+assert.ok(relay.events.filter((e) => e.kind === 5).every((e) => e.pubkey === A.id.pk));
 console.log('e2e: 3 players finished the game in', finals[0].resolved, 'rounds; states identical; relay saw only ciphertext');
 
 // A late device (e.g. reinstall with the same key) catches up from the relay alone.

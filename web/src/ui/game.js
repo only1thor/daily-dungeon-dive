@@ -19,6 +19,17 @@ export function gameScreen(app, id) {
 
 const nameOf = (st, pk) => st.names[pk] || short(pk);
 
+function removeButton(app, s) {
+  return btn('Remove game', () => {
+    if (!confirm('Remove "' + s.name + '" from this device? The other players keep their copy.')) return;
+    if (confirm('Also ask the relays to delete your events for this game?\n\nDo this when the game is over or abandoned. (Events expire on their own after 90 days anyway.)')) {
+      app.sessions.requestDeletion(s.id);
+    }
+    app.sessions.remove(s.id);
+    app.go('/home');
+  }, 'danger small');
+}
+
 // ====================== lobby ======================
 function lobby(app, s, st) {
   const me = app.identity.pk;
@@ -85,9 +96,7 @@ function lobby(app, s, st) {
     }
   }
 
-  parts.push(h('div', { class: 'bottom' }, btn('Remove this game from my device', () => {
-    if (confirm('Remove "' + s.name + '" from this device? The other players keep their copy.')) { app.sessions.remove(s.id); app.go('/home'); }
-  }, 'danger small')));
+  parts.push(h('div', { class: 'bottom' }, removeButton(app, s)));
   return h('div', { class: 'screen' }, parts);
 }
 
@@ -230,7 +239,7 @@ function battle(app, s, st) {
   // log / outcome
   const msg = h('div', { class: 'msg' });
   if (st.phase === 'victory') {
-    add(msg, h('b', {}, '🏆 Victory! All ' + BOSSES.length + ' bosses defeated.'));
+    add(msg, h('b', {}, '🏆 Victory! All ' + BOSSES.length + ' bosses defeated.'), ' ', removeButton(app, s));
   } else if (st.phase === 'defeat') {
     add(msg, h('b', {}, '💀 The party has fallen to ' + boss.name + '.'), ' ',
       isMember ? btn('Retry this boss', () => app.sessions.publish(s.id, { t: 'retry', fight: st.fight }), 'small primary') : null);
