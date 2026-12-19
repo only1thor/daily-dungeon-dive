@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// Every build gets a higher versionCode (seconds since 2025-01-01, or -PbuildNumber=N),
+// so phones and the local F-Droid repo always see the newest build as an update.
+def buildNumber = (project.findProperty('buildNumber') ?: (System.currentTimeMillis().intdiv(1000L) - 1735689600L)) as int
+
 android {
     namespace 'dev.bossrush.app'
     compileSdk 36
@@ -11,8 +15,8 @@ android {
         applicationId 'dev.bossrush.app'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0'
+        versionCode buildNumber
+        versionName '0.1.0-b' + buildNumber
     }
 
     buildTypes {
@@ -22,6 +26,11 @@ android {
             // for testing; set up a real keystore before publishing anywhere.
             signingConfig signingConfigs.debug
         }
+    }
+
+    // Test builds only: don't let release lint checks block a build.
+    lint {
+        checkReleaseBuilds false
     }
 
     compileOptions {

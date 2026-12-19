@@ -32,6 +32,10 @@
           pkgs.jdk17
           pkgs.gradle_8
           pkgs.nodejs_22
+          # local F-Droid repo for installing test builds over Wi-Fi
+          pkgs.fdroidserver
+          pkgs.python3
+          pkgs.qrencode
         ];
 
         ANDROID_HOME = sdkRoot;
@@ -44,10 +48,11 @@
         shellHook = ''
           export PATH="${sdkRoot}/platform-tools:$PATH"
           echo "Boss Rush dev shell"
-          echo "  scripts/build-apk.sh          build web bundle + debug APK"
+          echo "  scripts/fdroid-serve.sh       serve a local F-Droid repo (keep it running)"
+          echo "  scripts/build-apk.sh          build web bundle + debug APK (+ publish to the F-Droid repo)"
           echo "  (cd web && npm run dev)       play in a browser at http://localhost:8000"
           echo "  (cd web && npm test)          rules, QR and 3-player sync tests"
-          echo "  adb install -r android/app/build/outputs/apk/debug/app-debug.apk"
+          echo "  adb install -r android/app/build/outputs/apk/release/app-release.apk"
         '';
       };
     };

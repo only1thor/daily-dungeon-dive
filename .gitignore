@@ -8,3 +8,4 @@ android/local.properties
 .direnv/
 result
 *.apk
+fdroid/

@@ -11,11 +11,28 @@ Everything needed is in the nix dev shell (Android SDK, JDK 17, Gradle 8, Node 2
 
 ```sh
 nix develop
-scripts/build-apk.sh          # web bundle + android/app/build/outputs/apk/debug/app-debug.apk
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+scripts/build-apk.sh          # web bundle + android/app/build/outputs/apk/release/app-release.apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
 The first build downloads the Android Gradle plugin and npm packages, so it needs network.
+Every build gets a higher version code, so it always installs as an update.
+
+### Installing test builds over Wi-Fi (local F-Droid repo)
+
+In a terminal you keep open:
+
+```sh
+nix develop -c scripts/fdroid-serve.sh      # port 8888, or FDROID_PORT=…
+```
+
+On each phone, once: F-Droid → Settings → Repositories → + → scan the QR code it prints.
+After that, every `scripts/build-apk.sh` publishes the new APK into the repo (keeping the
+3 newest). Pull down to refresh in F-Droid and the update appears. The repo and its signing
+key live in `fdroid/` (git-ignored); only `fdroid/repo` is served.
+
+The NixOS firewall must allow the port: `networking.firewall.allowedTCPPorts = [ 8888 ];`,
+or for the current boot only `sudo iptables -I nixos-fw -p tcp --dport 8888 -j nixos-fw-accept`.
 
 ## Develop and test without a phone
 
@@ -96,7 +113,8 @@ the game's) and cache events locally. Players who come back later catch up from 
 
 ```
 flake.nix                 dev shell (Android SDK 36, build-tools 35, JDK 17, Gradle 8, Node 22)
-scripts/build-apk.sh      web build + gradle assembleDebug
+scripts/build-apk.sh      web build + APK (+ publish to the local F-Droid repo)
+scripts/fdroid-serve.sh   local F-Droid repo for installing test builds over Wi-Fi
 android/                  WebView shell (Java), serves web/public as app assets
 web/src/game.js           rules, classes, bosses, deterministic simulation
 web/src/session.js        games, invites, encryption, event cache, relay sync
