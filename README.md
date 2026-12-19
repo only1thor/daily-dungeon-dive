@@ -1,0 +1,100 @@
+# Boss Rush
+
+A three-player, turn-based boss rush for Android, in portrait. Players meet in
+person, pair by scanning a QR code, and then play asynchronously: each player
+picks a move whenever they have time. All game traffic goes through public
+Nostr relays, encrypted so that only the three players can read it.
+
+## Build
+
+Everything needed is in the nix dev shell (Android SDK, JDK 17, Gradle 8, Node 22):
+
+```sh
+nix develop
+scripts/build-apk.sh          # web bundle + android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The first build downloads the Android Gradle plugin and npm packages, so it needs network.
+
+## Develop and test without a phone
+
+The game is a plain web app (`web/`) shown inside a thin Android WebView (`android/`).
+It runs the same in a desktop browser:
+
+```sh
+cd web
+npm install
+npm run dev        # http://localhost:8000 — rebuilds on save, reload the page
+npm test           # rules/balance, QR round-trip, full 3-player sync over a fake relay
+```
+
+To play all three players in one browser, open
+`http://localhost:8000/?p=1`, `?p=2` and `?p=3`: each `p` value is a separate
+profile with its own key. Joining works by pasting the invite text (under
+"Invite as text") instead of scanning.
+
+## How it works
+
+**Identity.** On first launch the player creates a Nostr key or imports one (nsec or
+hex). The key is stored in the app's WebView storage, which is excluded from Android backups.
+
+**Pairing.** The host creates a game, which gets a random id and a random 32-byte
+secret. The lobby shows both as a QR code (`bossrush:{json}`). The other two players
+scan it, so the secret is only ever shared in person. When three players have joined,
+the host's app sends a `lock` event that fixes the party; later scans are ignored.
+
+**Encryption.** Every event is a regular Nostr event of kind `4762` with one tag,
+`["s", <game id>]`. Its content is NIP-44 v2 ciphertext, using the game secret as
+the conversation key. Relays and outsiders can see which pubkeys post to which game id,
+and when, but cannot read anything. Events are signed and checked against the
+party list, so nobody can act for another player.
+
+**State.** There is no server and no "current state" event. Each app keeps every event
+of its games, and the game state is recomputed from those events by a deterministic
+simulation (`web/src/game.js`). Randomness is seeded from the game id, fight and round,
+so all three phones get identical results. Clients are trusted not to cheat.
+
+**Sync.** Apps subscribe to their game ids on all relays (their own list plus the
+game's) and cache events locally. On start they send every known event to the relays
+again, so a game survives a relay dropping old events. Players who come back later
+catch up from the relays.
+
+## Gameplay (MVP)
+
+- **Rounds:** every living player picks an action, in any order and at any time. When
+  all have picked, the round resolves: "acts first" abilities, then everyone by speed,
+  with the enemies acting on their own speed.
+- **Classes:**
+  - **Wizard:** Nova hits all foes, Curse does damage over time, Ward shields an ally.
+  - **Ranger:** fast, with Quick Shot, Piercing Arrow (ignores armour) and Volley; short cooldowns.
+  - **Warrior:** sturdy, with Taunt, Shield Wall and Crushing Blow (long cooldown).
+- **Types:** Toxin → Metal → Psychic → Toxin (×1.5 damage with the advantage, ×0.67 against it).
+  Your type affects both the damage you deal and the damage you take.
+- **Bosses:** 5 hard-coded fights: Rustjaw, Mire Witch (+2 wisps), Whispering Eye,
+  Iron Colossus and Abyssal Oracle (+2 thralls). Knocked-out heroes return for the next
+  boss. If the whole party falls, any player can retry that boss.
+- **Heroes:** made fresh in the lobby, or saved under **My heroes** and picked from there.
+- **Games:** one player can be in any number of games, each with different people.
+
+## Layout
+
+```
+flake.nix                 dev shell (Android SDK 36, build-tools 35, JDK 17, Gradle 8, Node 22)
+scripts/build-apk.sh      web build + gradle assembleDebug
+android/                  WebView shell (Java), serves web/public as app assets
+web/src/game.js           rules, classes, bosses, deterministic simulation
+web/src/session.js        games, invites, encryption, event cache, relay sync
+web/src/relay.js          minimal Nostr relay pool
+web/src/ui/               screens (setup, home, join/scan, lobby, battle, heroes, profile)
+web/test/                 sim, QR and end-to-end tests; screens.sh renders screenshots
+whiteboard/               brainstorming board used to design the game
+```
+
+## Known limits
+
+- The secret key is in WebView localStorage, not the Android Keystore.
+- No notifications yet: you see "Your move" when you open the app.
+- Relays may rate-limit or drop events. Re-publishing on start covers most of this.
+  You can change the relay list under Profile & relays.
+- `assembleRelease` is signed with the debug key; set up a real keystore before distributing.

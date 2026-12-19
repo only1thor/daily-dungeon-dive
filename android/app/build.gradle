@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.bossrush.app'
+    compileSdk 36
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'dev.bossrush.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key so `assembleRelease` gives an installable APK
+            // for testing; set up a real keystore before publishing anywhere.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // The game itself is the web app in ../web/public (built by `npm run build`).
+    sourceSets {
+        main {
+            assets.srcDirs += ['../../web/public']
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+}
+
+// Fail early with a clear message if the web bundle was not built.
+tasks.register('checkWebBundle') {
+    doLast {
+        if (!file('../../web/public/app.js').exists()) {
+            throw new GradleException('web/public/app.js is missing: run `npm install && npm run build` in web/ first (or use scripts/build-apk.sh).')
+        }
+    }
+}
+preBuild.dependsOn checkWebBundle

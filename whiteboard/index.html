@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Whiteboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #1b1d22; --grid: #2a2d34; --card: #262931; --card-head: #30343d;
+    --text: #e6e6e6; --muted: #9aa0aa; --accent: #6cb6ff; --flash: #ffd866;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+    color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
+  #viewport { position: absolute; inset: 0; cursor: grab; }
+  #viewport.panning { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+  .card { position: absolute; background: var(--card); border-radius: 8px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.45); border: 1px solid #3a3e48;
+    display: flex; flex-direction: column; transition: box-shadow .4s, border-color .4s; }
+  .card.flash { border-color: var(--flash); box-shadow: 0 0 0 3px var(--flash), 0 4px 18px rgba(0,0,0,.45); }
+  .card.selected { border-color: var(--accent); }
+  .card-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    background: var(--card-head); border-radius: 8px 8px 0 0; cursor: move; user-select: none; }
+  .card-head .tag { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .card-head .title { font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-head .meta { color: var(--muted); font-size: 11px; }
+  .card iframe { border: 0; width: 100%; flex: 1; background: transparent; display: block;
+    border-radius: 0 0 8px 8px; }
+  .card .caption { padding: 6px 10px 8px; color: var(--muted); font-size: 12px;
+    border-top: 1px solid #3a3e48; white-space: pre-wrap; }
+  .card .resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 50%, #555b66 50%); border-radius: 0 0 8px 0; }
+  body.dragging iframe { pointer-events: none; }
+
+  .section { position: absolute; border: 2px dashed #454a55; border-radius: 12px; }
+  .section .label { position: absolute; top: -28px; left: 4px; font-size: 18px; font-weight: 700;
+    color: var(--muted); white-space: nowrap; }
+
+  .note { position: absolute; background: #f7e07a; color: #222; padding: 8px 10px 10px; border-radius: 4px;
+    box-shadow: 0 3px 10px rgba(0,0,0,.4); min-width: 140px; min-height: 60px; max-width: 320px;
+    font: 14px/1.35 system-ui, sans-serif; }
+  .note .grip { height: 10px; margin: -4px -6px 4px; cursor: move; }
+  .note .body { outline: none; white-space: pre-wrap; }
+  .note .x { position: absolute; top: 2px; right: 6px; cursor: pointer; opacity: .5; }
+  .note .x:hover { opacity: 1; }
+
+  #hud { position: fixed; top: 10px; left: 10px; display: flex; gap: 6px; align-items: center; z-index: 10; }
+  #hud button { background: #30343d; color: var(--text); border: 1px solid #454a55; border-radius: 6px;
+    padding: 5px 10px; cursor: pointer; font: inherit; }
+  #hud button:hover { background: #3a3f4a; }
+  #status { padding: 5px 10px; border-radius: 6px; background: #30343d; color: var(--muted); }
+  #status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #5c5;
+    margin-right: 6px; vertical-align: middle; }
+  #status.err .dot { background: #e55; }
+  #errors { position: fixed; bottom: 10px; left: 10px; right: 10px; max-height: 30vh; overflow: auto;
+    background: #3b1f22; color: #ffb3b3; border: 1px solid #733; border-radius: 6px; padding: 8px 12px;
+    font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; display: none; z-index: 10; }
+  #help { position: fixed; bottom: 10px; right: 10px; color: var(--muted); font-size: 11px; text-align: right; z-index: 5; }
+</style>
+</head>
+<body>
+<div id="viewport"><div id="world"></div></div>
+
+<div id="hud">
+  <span id="status"><span class="dot"></span><span id="status-text">loading…</span></span>
+  <button id="btn-fit" title="Zoom to fit (F)">Fit</button>
+  <button id="btn-reset-layout" title="Forget card moves/resizes and use positions from the files">Reset layout</button>
+  <button id="btn-copy-notes" title="Copy your sticky notes as text, to paste into chat">Copy notes</button>
+</div>
+<div id="errors"></div>
+<div id="help">Drag background: pan · Wheel: zoom · Double-click: sticky note · F: fit · 0: 100%</div>
+
+<script>
+(() => {
+  const POLL_MS = 1000;
+  const BOARD_DIR = 'board/';
+  const LS_LAYOUT = 'wb.layout', LS_VIEW = 'wb.view', LS_NOTES = 'wb.notes';
+
+  const world = document.getElementById('world');
+  const viewport = document.getElementById('viewport');
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('status-text');
+  const errorsEl = document.getElementById('errors');
+
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+  let layout = load(LS_LAYOUT, {});   // id -> {x,y,w,h} user overrides
+  let view = load(LS_VIEW, { x: 40, y: 60, s: 1 });
+  let notes = load(LS_NOTES, []);
+
+  // ---------- view transform ----------
+  const applyView = () => {
+    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+    save(LS_VIEW, view);
+  };
+  const toWorld = (cx, cy) => ({ x: (cx - view.x) / view.s, y: (cy - view.y) / view.s });
+
+  viewport.addEventListener('wheel', e => {
+    e.preventDefault();
+    const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+    const s = Math.min(4, Math.max(0.1, view.s * f));
+    const p = toWorld(e.clientX, e.clientY);
+    view.x = e.clientX - p.x * s; view.y = e.clientY - p.y * s; view.s = s;
+    applyView();
+  }, { passive: false });
+
+  viewport.addEventListener('pointerdown', e => {
+    if (e.target !== viewport && e.target !== world && !e.target.classList.contains('section')) return;
+    const sx = e.clientX, sy = e.clientY, vx = view.x, vy = view.y;
+    viewport.classList.add('panning'); document.body.classList.add('dragging');
+    const move = ev => { view.x = vx + ev.clientX - sx; view.y = vy + ev.clientY - sy; applyView(); };
+    const up = () => { viewport.classList.remove('panning'); document.body.classList.remove('dragging');
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  });
+
+  function fit() {
+    const els = [...world.children];
+    if (!els.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const el of els) {
+      const x = el.offsetLeft, y = el.offsetTop - (el.classList.contains('section') ? 30 : 0);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+      x1 = Math.max(x1, el.offsetLeft + el.offsetWidth); y1 = Math.max(y1, el.offsetTop + el.offsetHeight);
+    }
+    const pad = 60, W = innerWidth, H = innerHeight;
+    const s = Math.min(1.5, (W - pad * 2) / (x1 - x0), (H - pad * 2 - 40) / (y1 - y0));
+    view.s = s; view.x = (W - (x1 - x0) * s) / 2 - x0 * s; view.y = 40 + (H - 40 - (y1 - y0) * s) / 2 - y0 * s;
+    applyView();
+  }
+
+  addEventListener('keydown', e => {
+    if (e.target.isContentEditable) return;
+    if (e.key === 'f' || e.key === 'F') fit();
+    if (e.key === '0') { const c = toWorld(innerWidth / 2, innerHeight / 2);
+      view.s = 1; view.x = innerWidth / 2 - c.x; view.y = innerHeight / 2 - c.y; applyView(); }
+  });
+  document.getElementById('btn-fit').onclick = fit;
+  document.getElementById('btn-reset-layout').onclick = () => {
+    layout = {}; save(LS_LAYOUT, layout);
+    for (const id in rendered) placeCard(rendered[id].el, rendered[id].def);
+  };
+
+  // ---------- dragging helper ----------
+  function dragger(handle, onMove, onEnd) {
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.stopPropagation(); e.preventDefault();
+      const sx = e.clientX, sy = e.clientY;
+      document.body.classList.add('dragging');
+      const move = ev => onMove((ev.clientX - sx) / view.s, (ev.clientY - sy) / view.s);
+      const up = () => { document.body.classList.remove('dragging');
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); onEnd && onEnd(); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    });
+  }
+
+  // ---------- cards from files ----------
+  // Board files call these globals. Each poll collects into `incoming`.
+  let incoming = null;
+  window.card = def => { if (incoming) incoming.cards.push(def); };
+  window.section = def => { if (incoming) incoming.sections.push(def); };
+  window.manifest = files => { if (incoming) incoming.files = files; };
+
+  const rendered = {};   // id -> {el, def, json}
+  const sectionEls = {}; // id -> {el, json}
+  let errors = [];
+  let loadingPath = null; // file currently executing (browsers may hide filenames for file:// errors)
+  window.addEventListener('error', e => {
+    if (!loadingPath) return;
+    errors.push(`${loadingPath}${e.lineno ? ':' + e.lineno : ''}  ${e.message}`);
+  });
+
+  function loadScript(path) {
+    return new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = BOARD_DIR + path + '?v=' + Date.now();
+      loadingPath = path;
+      s.onload = () => { s.remove(); loadingPath = null; resolve(true); };
+      s.onerror = () => { s.remove(); loadingPath = null; errors.push(`could not load ${path}`); resolve(false); };
+      document.head.appendChild(s);
+    });
+  }
+
+  const BASE_CSS = `
+    :root { color-scheme: dark; }
+    html, body { margin: 0; }
+    body { padding: 12px; color: #e6e6e6; font: 14px/1.45 system-ui, sans-serif; overflow: auto; }
+    h1, h2, h3 { margin: 0 0 .5em; } p { margin: 0 0 .6em; } ul { margin: 0 0 .6em; padding-left: 1.2em; }
+    body.bare { padding: 0; }
+  `;
+  const SIZE_SCRIPT = `<script>
+    const ID = ${'${ID}'}, SCROLL = ${'${SCROLL}'};
+    const post = () => parent.postMessage({ wbSize: document.documentElement.scrollHeight, id: ID }, '*');
+    addEventListener('load', () => { post(); scrollTo(SCROLL[0], SCROLL[1]); });
+    new ResizeObserver(post).observe(document.documentElement);
+    addEventListener('scroll', () => parent.postMessage({ wbScroll: [scrollX, scrollY], id: ID }, '*'));
+  <\/script>`;
+
+  function srcdoc(def, scroll) {
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${BASE_CSS}</style>` +
+      (def.css ? `<style>${def.css}</style>` : '') +
+      SIZE_SCRIPT.replace('${ID}', JSON.stringify(def.id)).replace('${SCROLL}', JSON.stringify(scroll || [0, 0])) +
+      `</head><body class="${def.bare ? 'bare' : ''}">${def.html || ''}` +
+      (def.js ? `<script>${def.js}<\/script>` : '') + `</body></html>`;
+  }
+
+  addEventListener('message', e => {
+    const d = e.data;
+    if (!d) return;
+    if (d.wbScroll && rendered[d.id]) { rendered[d.id].scroll = d.wbScroll; return; }
+    if (d.wbSize == null) return;
+    const r = rendered[d.id];
+    if (!r || r.def.h || (layout[d.id] && layout[d.id].h)) return;
+    const fr = r.el.querySelector('iframe');
+    fr.style.height = Math.min(d.wbSize, 2000) + 'px';
+  });
+
+  function placeCard(el, def) {
+    const o = layout[def.id] || {};
+    // cards without x/y are laid out in a row by their order in the files
+    const x = o.x ?? def.x ?? (def._auto || 0) * 400, y = o.y ?? def.y ?? 0;
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.style.width = (o.w ?? def.w ?? 360) + 'px';
+    const h = o.h ?? def.h;
+    const fr = el.querySelector('iframe');
+    if (h) { el.style.height = h + 'px'; fr.style.height = ''; }
+    else { el.style.height = ''; if (!fr.style.height) fr.style.height = '120px'; }
+  }
+
+  function buildCard(def) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `<div class="card-head"><span class="tag"></span><span class="title"></span><span class="meta"></span></div>
+      <iframe sandbox="allow-scripts allow-same-origin"></iframe><div class="caption"></div><div class="resize"></div>`;
+    const head = el.querySelector('.card-head');
+    let start;
+    head.addEventListener('pointerdown', () => { start = { x: el.offsetLeft, y: el.offsetTop };
+      world.appendChild(el); /* bring to front */ }, true);
+    dragger(head, (dx, dy) => { el.style.left = start.x + dx + 'px'; el.style.top = start.y + dy + 'px'; },
+      () => { layout[def.id] = { ...layout[def.id], x: el.offsetLeft, y: el.offsetTop }; save(LS_LAYOUT, layout); });
+    const rz = el.querySelector('.resize');
+    let rs;
+    rz.addEventListener('pointerdown', () => { rs = { w: el.offsetWidth, h: el.offsetHeight }; }, true);
+    dragger(rz, (dx, dy) => { el.style.width = Math.max(160, rs.w + dx) + 'px';
+        el.style.height = Math.max(80, rs.h + dy) + 'px'; el.querySelector('iframe').style.height = ''; },
+      () => { layout[def.id] = { ...layout[def.id], w: el.offsetWidth, h: el.offsetHeight }; save(LS_LAYOUT, layout); });
+    return el;
+  }
+
+  function updateCard(el, def, isNew, scroll) {
+    el.querySelector('.title').textContent = def.title || def.id;
+    el.querySelector('.meta').textContent = def.meta || '';
+    const tag = el.querySelector('.tag');
+    tag.style.background = def.color || '#6cb6ff';
+    const cap = el.querySelector('.caption');
+    cap.textContent = def.caption || ''; cap.style.display = def.caption ? '' : 'none';
+    el.querySelector('iframe').srcdoc = srcdoc(def, scroll);
+    el.dataset.id = def.id;
+    placeCard(el, def);
+    if (!isNew) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+  }
+
+  function renderSections(list) {
+    const seen = new Set();
+    for (const def of list) {
+      seen.add(def.id);
+      const json = JSON.stringify(def);
+      let s = sectionEls[def.id];
+      if (s && s.json === json) continue;
+      if (!s) { const el = document.createElement('div'); el.className = 'section';
+        el.innerHTML = '<div class="label"></div>'; world.prepend(el); s = sectionEls[def.id] = { el }; }
+      s.json = json;
+      Object.assign(s.el.style, { left: def.x + 'px', top: def.y + 'px', width: def.w + 'px', height: def.h + 'px',
+        borderColor: def.color || '', background: def.fill || 'transparent' });
+      s.el.querySelector('.label').textContent = def.title || '';
+      s.el.querySelector('.label').style.color = def.color || '';
+    }
+    for (const id in sectionEls) if (!seen.has(id)) { sectionEls[id].el.remove(); delete sectionEls[id]; }
+  }
+
+  let firstLoad = true, polling = false;
+  async function poll() {
+    if (polling) return; polling = true;
+    errors = [];
+    incoming = { files: null, cards: [], sections: [] };
+    const okManifest = await loadScript('manifest.js');
+    const data = incoming;
+    if (okManifest && data.files) for (const f of data.files) await loadScript(f);
+    incoming = null;
+
+    if (okManifest) {
+      renderSections(data.sections);
+      const seen = new Set();
+      data.cards.forEach((def, i) => {
+        if (!def.id) def.id = 'card-' + i;
+        if (seen.has(def.id)) { errors.push(`duplicate card id "${def.id}"`); return; }
+        seen.add(def.id);
+        const json = JSON.stringify(def);
+        def._auto = i;
+        let r = rendered[def.id];
+        if (r && r.json === json) return;
+        const isNew = !r;
+        if (!r) { r = rendered[def.id] = { el: buildCard(def) }; world.appendChild(r.el); }
+        r.def = def; r.json = json;
+        updateCard(r.el, def, isNew || firstLoad, r.scroll);
+      });
+      for (const id in rendered) if (!seen.has(id)) { rendered[id].el.remove(); delete rendered[id]; }
+      if (firstLoad && !localStorage.getItem(LS_VIEW)) setTimeout(fit, 300);
+      firstLoad = false;
+    }
+
+    statusEl.classList.toggle('err', errors.length > 0);
+    statusText.textContent = `live · ${Object.keys(rendered).length} cards · ${new Date().toLocaleTimeString()}`;
+    errorsEl.style.display = errors.length ? 'block' : 'none';
+    errorsEl.textContent = errors.join('\n');
+    polling = false;
+  }
+
+  // ---------- user sticky notes (stored in browser only) ----------
+  function saveNotes() { save(LS_NOTES, notes); }
+  function renderNote(n) {
+    const el = document.createElement('div');
+    el.className = 'note';
+    el.innerHTML = '<div class="grip"></div><span class="x" title="Delete">✕</span><div class="body" contenteditable="true"></div>';
+    el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
+    const body = el.querySelector('.body');
+    body.textContent = n.text;
+    body.addEventListener('input', () => { n.text = body.innerText; saveNotes(); });
+    el.querySelector('.x').onclick = () => { notes = notes.filter(m => m !== n); saveNotes(); el.remove(); };
+    let st;
+    el.querySelector('.grip').addEventListener('pointerdown', () => { st = { x: n.x, y: n.y }; }, true);
+    dragger(el.querySelector('.grip'), (dx, dy) => { n.x = st.x + dx; n.y = st.y + dy;
+      el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; }, saveNotes);
+    world.appendChild(el);
+    return body;
+  }
+  notes.forEach(renderNote);
+  viewport.addEventListener('dblclick', e => {
+    if (e.target !== viewport && e.target !== world && !e.target.classList.contains('section')) return;
+    const p = toWorld(e.clientX, e.clientY);
+    const n = { x: Math.round(p.x), y: Math.round(p.y), text: '' };
+    notes.push(n); saveNotes();
+    renderNote(n).focus();
+  });
+
+  function nearestCard(n) {
+    let best = null, bd = Infinity;
+    for (const id in rendered) {
+      const el = rendered[id].el;
+      const cx = el.offsetLeft + el.offsetWidth / 2, cy = el.offsetTop + el.offsetHeight / 2;
+      const d = Math.hypot(cx - n.x, cy - n.y);
+      if (d < bd) { bd = d; best = rendered[id].def; }
+    }
+    return best;
+  }
+  document.getElementById('btn-copy-notes').onclick = async () => {
+    const txt = notes.filter(n => n.text.trim()).map(n => {
+      const c = nearestCard(n);
+      return `- [near "${c ? (c.title || c.id) : '—'}"] ${n.text.trim()}`;
+    }).join('\n') || '(no notes)';
+    try { await navigator.clipboard.writeText(txt); statusText.textContent = 'notes copied'; }
+    catch { prompt('Copy your notes:', txt); }
+  };
+
+  applyView();
+  poll();
+  setInterval(poll, POLL_MS);
+})();
+</script>
+</body>
+</html>

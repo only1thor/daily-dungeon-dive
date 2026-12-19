@@ -1,0 +1,271 @@
+import QRCode from 'qrcode';
+import { h, add, topbar, btn, copyText, typeBadge, hpbar } from './dom.js';
+import { charForm, validDraft, roster, addToRoster } from './charform.js';
+import { BOSSES, CLASSES, TYPES, typeMult, abilityReady, cooldownLeft } from '../game.js';
+import { heroCanvas, enemyCanvas } from '../sprites.js';
+import { short } from '../util.js';
+
+const lobbyUi = {};  // per game: { editing, draft, save }
+const battleUi = {}; // per game: { sel, pending, seen }
+
+export function gameScreen(app, id) {
+  const s = app.sessions.get(id);
+  if (!s) {
+    return h('div', { class: 'screen' }, topbar(app, 'Not found', true), h('p', {}, 'This game is not on this device.'));
+  }
+  const st = app.sessions.state(id);
+  return st.phase === 'lobby' ? lobby(app, s, st) : battle(app, s, st);
+}
+
+const nameOf = (st, pk) => st.names[pk] || short(pk);
+
+// ====================== lobby ======================
+function lobby(app, s, st) {
+  const me = app.identity.pk;
+  const isMember = st.members.includes(me);
+  const ui = (lobbyUi[s.id] ||= { editing: false, draft: { name: '', cls: '', type: '' }, save: true });
+
+  const slots = [0, 1, 2].map((i) => {
+    const pk = st.members[i];
+    if (!pk) return h('div', { class: 'member empty' }, h('div', { class: 'gi-ph' }, '…'), h('div', {}, 'Waiting for a player to scan'));
+    const c = st.chars[pk];
+    return h('div', { class: 'member' + (pk === me ? ' me' : '') },
+      c ? heroCanvas(c.cls, c.type, 2.5) : h('div', { class: 'gi-ph' }, '?'),
+      h('div', { class: 'gi-body' },
+        h('b', {}, nameOf(st, pk), pk === me ? ' (you)' : '', pk === s.host ? ' ★' : ''),
+        h('div', { class: 'small' }, c ? [c.name + ' · ' + CLASSES[c.cls].name + ' ', typeBadge(c.type)] : 'choosing a hero…')));
+  });
+
+  const parts = [topbar(app, s.name, true), h('h2', {}, 'Party'), h('div', { class: 'members' }, slots)];
+
+  if (st.members.length < 3) {
+    const text = app.sessions.invite(s);
+    const canvas = h('canvas', { class: 'qr' });
+    QRCode.toCanvas(canvas, text, { width: 280, margin: 2, errorCorrectionLevel: 'L' }, (err) => { if (err) console.error(err); });
+    parts.push(h('div', { class: 'invite' },
+      h('p', {}, 'The other players scan this with "Join (scan QR)":'),
+      canvas,
+      h('details', {}, h('summary', {}, 'Invite as text (for testing)'),
+        h('textarea', { rows: '4', readOnly: true, value: text, onclick: (e) => e.target.select() }),
+        btn('Copy invite', (e) => copyText(text, e.target)))));
+  }
+
+  if (!isMember) {
+    parts.push(h('p', { class: 'err' }, 'This game already has three players, and you are not one of them.'));
+  } else {
+    const mine = st.chars[me];
+    const submit = (c) => {
+      app.sessions.publish(s.id, { t: 'char', char: { name: c.name.trim(), cls: c.cls, type: c.type } });
+      ui.editing = false;
+    };
+    if (mine && !ui.editing) {
+      parts.push(h('div', { class: 'box' },
+        h('p', {}, 'You\'re bringing ', h('b', {}, mine.name), '. ',
+          st.members.length < 3 ? 'Waiting for more players…' : 'The fight starts as soon as everyone has picked.'),
+        btn('Change hero', () => { ui.editing = true; app.render(); })));
+    } else {
+      parts.push(h('h2', {}, 'Choose your hero'));
+      const list = roster();
+      if (list.length) {
+        parts.push(h('div', { class: 'roster-pick' }, list.map((c) =>
+          h('button', { class: 'rp', onclick: () => submit(c) },
+            heroCanvas(c.cls, c.type, 2.5), h('b', {}, c.name), h('span', { class: 'small' }, TYPES[c.type].icon + ' ' + CLASSES[c.cls].name)))));
+      }
+      const err = h('div', { class: 'err' });
+      parts.push(h('details', { class: 'box', open: !list.length },
+        h('summary', {}, 'Create a new hero'),
+        charForm(ui.draft),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: ui.save, onchange: (e) => { ui.save = e.target.checked; } }), ' Also save to My heroes'),
+        btn('Use this hero', () => {
+          if (!validDraft(ui.draft)) { err.textContent = 'Pick a name, class and type.'; return; }
+          if (ui.save) addToRoster(ui.draft);
+          submit(ui.draft);
+        }, 'primary'),
+        err));
+    }
+  }
+
+  parts.push(h('div', { class: 'bottom' }, btn('Remove this game from my device', () => {
+    if (confirm('Remove "' + s.name + '" from this device? The other players keep their copy.')) { app.sessions.remove(s.id); app.go('/home'); }
+  }, 'danger small')));
+  return h('div', { class: 'screen' }, parts);
+}
+
+// ====================== battle ======================
+function battle(app, s, st) {
+  const me = app.identity.pk;
+  const isMember = st.members.includes(me);
+  const ui = (battleUi[s.id] ||= { sel: isMember ? me : st.members[0], pending: null, seen: -1, fight: -1 });
+  if (ui.fight !== st.fight) { ui.pending = null; ui.fight = st.fight; }
+  const myChar = st.chars[me];
+  const myTurn = st.phase === 'battle' && st.waiting.includes(me);
+  if (!myTurn) ui.pending = null;
+  const boss = BOSSES[st.boss];
+
+  const submit = (ab, target) => {
+    app.sessions.publish(s.id, { t: 'act', fight: st.fight, round: st.round, ability: ab.id, target });
+    ui.pending = null;
+    ui.sel = me;
+  };
+  const click = (key) => {
+    const ab = ui.pending;
+    if (ab && ab.target === 'enemy' && key[0] === 'e' && st.enemies[+key.slice(1)].hp > 0) return submit(ab, +key.slice(1));
+    if (ab && ab.target === 'ally' && key[0] !== 'e' && st.party[key].hp > 0) return submit(ab, key);
+    ui.sel = key;
+    app.render();
+  };
+
+  // ----- enemy half -----
+  const lead = st.enemies[0];
+  const sky = h('div', { class: 'sky' }, h('div', { class: 'stars' }),
+    h('div', { class: 'plate' },
+      h('div', { class: 'plate-name' }, h('b', {}, boss.name), h('span', { class: 'small muted' }, ' ' + boss.title)),
+      h('div', { class: 'small' }, 'Boss ' + (st.boss + 1) + '/' + BOSSES.length)),
+    h('div', { class: 'shadow' }));
+  st.enemies.forEach((e, i) => {
+    const key = 'e' + i;
+    const targetable = ui.pending && ui.pending.target === 'enemy' && e.hp > 0;
+    sky.append(h('div', {
+      class: 'foe pos' + i + (st.enemies.length === 1 ? ' solo' : '') + (e.hp <= 0 ? ' dead' : '') + (ui.sel === key ? ' sel' : '') + (targetable ? ' targetable' : ''),
+      id: 'u-' + key, onclick: () => click(key),
+    },
+    h('span', { class: 'ptr' }, '▼'),
+    enemyCanvas(e),
+    h('div', { class: 'etag' }, h('span', { style: { color: TYPES[e.type].color } }, TYPES[e.type].icon), ' ', e.name, hpbar(e.hp, e.max))));
+  });
+
+  // ----- status strip -----
+  let status;
+  if (st.phase === 'battle') {
+    status = h('div', { class: 'turns' }, h('span', { class: 'l' }, 'ROUND ' + st.round),
+      st.members.filter((m) => st.party[m].hp > 0).map((m) =>
+        h('span', { class: 'chip' + (st.waiting.includes(m) ? ' wait' : ' done') + (m === me ? ' youc' : '') },
+          (st.waiting.includes(m) ? '… ' : '✓ ') + st.chars[m].name)));
+  } else {
+    status = h('div', { class: 'turns' }, h('span', { class: 'l' }, st.phase === 'victory' ? 'VICTORY' : 'DEFEAT'));
+  }
+
+  // ----- party half -----
+  const field = h('div', { class: 'field' }, h('div', { class: 'plat' }));
+  const others = st.members.filter((m) => m !== me);
+  const layout = isMember
+    ? [[others[0], 20, 34, 4], [me, 50, 6, 5.5], [others[1], 80, 34, 4]]
+    : st.members.map((m, i) => [m, 20 + i * 30, 20, 4]);
+  for (const [pk, x, y, scale] of layout) {
+    if (!pk) continue;
+    const c = st.chars[pk], P = st.party[pk];
+    const targetable = ui.pending && ui.pending.target === 'ally' && P.hp > 0;
+    const done = st.phase === 'battle' && P.hp > 0 && !st.waiting.includes(pk);
+    field.append(h('div', {
+      class: 'hero ' + (pk === me ? 'you' : 'other') + (P.hp <= 0 ? ' dead' : '') + (ui.sel === pk ? ' sel' : '') + (targetable ? ' targetable' : ''),
+      id: 'u-' + pk, style: { left: x + '%', bottom: y + '%' }, onclick: () => click(pk),
+    },
+    h('span', { class: 'ptr' }, pk === me ? 'YOU ▼' : '▼'),
+    heroCanvas(c.cls, c.type, scale),
+    h('div', { class: 'tag' }, (done ? '✓ ' : '') + c.name + (P.shield > 0 ? ' 🛡' + P.shield : ''), hpbar(P.hp, P.max))));
+  }
+
+  // ----- command window -----
+  const panel = h('div', { class: 'panel' });
+  const cols = h('div', { class: 'cols' });
+  const left = h('div', { class: 'stats' }), right = h('div', { class: 'acts' });
+  cols.append(left, right);
+  panel.append(cols);
+  const row = (k, v) => h('div', { class: 'r' }, h('em', {}, k), h('span', {}, v));
+
+  if (ui.sel && ui.sel[0] === 'e' && st.enemies[+ui.sel.slice(1)]) {
+    const e = st.enemies[+ui.sel.slice(1)];
+    add(left, h('h3', {}, e.name), h('div', { class: 'who' }, typeBadge(e.type)),
+      row('HP', e.hp + '/' + e.max), row('ATK', e.atk), row('DEF', e.def), row('SPD', e.spd),
+      e.dots.length ? row('Cursed', e.dots.map((d) => d.dmg + '×' + d.turns).join(', ')) : null);
+    if (myChar) {
+      const out = typeMult(myChar.type, e.type), inc = typeMult(e.type, myChar.type);
+      const word = (m) => (m > 1 ? 'strong ×1.5' : m < 1 ? 'weak ×0.67' : 'normal');
+      add(right, h('div', { class: 'h' }, 'MATCHUP'),
+        h('div', { class: 'small' }, 'Your attacks: ', h('b', { class: out > 1 ? 'good' : out < 1 ? 'bad' : '' }, word(out))),
+        h('div', { class: 'small' }, 'Its attacks on you: ', h('b', { class: inc > 1 ? 'bad' : inc < 1 ? 'good' : '' }, word(inc))),
+        h('ul', { class: 'small moves' }, e.moves.map((m) => h('li', {}, m.name + (m.all ? ' (all)' : '')))));
+    }
+  } else if (ui.sel && st.party[ui.sel]) {
+    const pk = ui.sel, c = st.chars[pk], P = st.party[pk], cls = CLASSES[c.cls];
+    add(left, h('h3', {}, c.name, ' · ', cls.name),
+      h('div', { class: 'who' + (pk === me ? ' me' : '') }, pk === me ? '★ Your hero ' : nameOf(st, pk) + ' ', typeBadge(c.type)),
+      row('HP', P.hp + '/' + P.max), row('ATK', cls.atk), row('DEF', cls.def), row('SPD', cls.spd),
+      P.shield ? row('Shield', P.shield) : null,
+      P.dots.length ? row('Poison', P.dots.map((d) => d.dmg + '×' + d.turns).join(', ')) : null);
+
+    if (pk !== me) {
+      add(right, h('div', { class: 'lock' }, '🔒 Played by ', h('b', {}, nameOf(st, pk)), '. You can look, but only they can give orders.',
+        st.phase === 'battle' ? h('div', { class: 'mt' }, st.waiting.includes(pk) ? 'Still choosing…' : P.hp > 0 ? '✓ Ready' : 'Knocked out') : null));
+    } else if (st.phase !== 'battle') {
+      add(right, h('div', { class: 'lock' }, '—'));
+    } else if (P.hp <= 0) {
+      add(right, h('div', { class: 'lock' }, 'You\'re knocked out. You\'ll be back on your feet for the next boss.'));
+    } else if (!myTurn) {
+      const a = st.chosen[me];
+      const ab = a && cls.abilities.find((x) => x.id === a.ability);
+      add(right, h('div', { class: 'h' }, 'WAITING…'), h('div', { class: 'lock' }, ab ? 'You chose ' + ab.name + '.' : '', h('br'),
+        'Waiting for ', st.waiting.map((m) => st.chars[m].name).join(', ') || 'the round to resolve', '.'));
+    } else if (ui.pending) {
+      add(right, h('div', { class: 'h' }, ui.pending.name.toUpperCase()),
+        h('div', { class: 'lock' }, ui.pending.target === 'ally' ? 'Tap an ally (or yourself) to protect.' : 'Tap an enemy to target.'),
+        btn('Cancel', () => { ui.pending = null; app.render(); }, 'small'));
+    } else {
+      add(right, h('div', { class: 'h' }, 'ACTIONS'), cls.abilities.map((ab) => {
+        const ready = abilityReady(st, me, ab);
+        return h('button', {
+          class: 'act' + (ready ? '' : ' off'),
+          onclick: () => {
+            if (!ready) return;
+            const alive = st.enemies.filter((e) => e.hp > 0);
+            if (ab.target === 'enemy' && alive.length === 1) return submit(ab, alive[0].idx);
+            if (ab.target === 'enemy' || ab.target === 'ally') { ui.pending = ab; app.render(); return; }
+            submit(ab, null);
+          },
+        }, h('span', { class: 'an' }, ab.name), h('span', { class: 'acd' }, ready ? '' : cooldownLeft(st, me, ab) + 'r'), h('span', { class: 'ad' }, ab.desc));
+      }));
+    }
+  }
+
+  // log / outcome
+  const msg = h('div', { class: 'msg' });
+  if (st.phase === 'victory') {
+    add(msg, h('b', {}, '🏆 Victory! All ' + BOSSES.length + ' bosses defeated.'));
+  } else if (st.phase === 'defeat') {
+    add(msg, h('b', {}, '💀 The party has fallen to ' + boss.name + '.'), ' ',
+      isMember ? btn('Retry this boss', () => app.sessions.publish(s.id, { t: 'retry', fight: st.fight }), 'small primary') : null);
+  } else if (myTurn && !ui.pending && ui.sel !== me) {
+    add(msg, h('b', { class: 'good' }, 'Your move! '), h('a', { href: '#', onclick: (e) => { e.preventDefault(); ui.sel = me; app.render(); } }, 'Open your actions'));
+  }
+  const lines = st.log.length ? st.log : st.history.slice(-6);
+  add(msg, h('div', { class: 'log' }, lines.map((l) => h('div', { class: 'll ' + (l.kind || '') }, l.text))));
+  panel.append(msg);
+
+  const root = h('div', { class: 'battle' },
+    topbar(app, s.name, true), sky, status, field, panel);
+
+  // Play hit numbers for a round that resolved since we last looked.
+  if (ui.seen !== st.resolved) {
+    if (ui.seen !== -1) playLog(st.log);
+    ui.seen = st.resolved;
+  }
+  return root;
+}
+
+function playLog(log) {
+  log.forEach((l, i) => {
+    if (!l.target) return;
+    setTimeout(() => {
+      const el = document.getElementById('u-' + l.target);
+      if (!el) return;
+      const text = l.amount != null ? String(l.amount) : l.fx;
+      if (text) {
+        const d = h('div', { class: 'dmg ' + (l.kind || '') }, text);
+        el.append(d);
+        setTimeout(() => d.remove(), 1100);
+      }
+      const cv = el.querySelector('canvas');
+      if (cv && (l.kind === 'hit' || l.kind === 'hurt')) { cv.classList.remove('hit'); void cv.offsetWidth; cv.classList.add('hit'); }
+    }, 150 + i * 450);
+  });
+}
