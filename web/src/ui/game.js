@@ -7,6 +7,7 @@ import { short } from '../util.js';
 
 const lobbyUi = {};  // per game: { editing, draft, save }
 const battleUi = {}; // per game: { sel, pending, seen }
+let spriteScale = 1;  // last fitted --k, reused so re-renders don't jump
 
 export function gameScreen(app, id) {
   const s = app.sessions.get(id);
@@ -41,7 +42,7 @@ function lobby(app, s, st) {
     if (!pk) return h('div', { class: 'member empty' }, h('div', { class: 'gi-ph' }, '…'), h('div', {}, 'Waiting for a player to scan'));
     const c = st.chars[pk];
     return h('div', { class: 'member' + (pk === me ? ' me' : '') },
-      c ? heroCanvas(c.cls, c.type, 2.5) : h('div', { class: 'gi-ph' }, '?'),
+      c ? heroCanvas(c.cls, c.type, 1.8) : h('div', { class: 'gi-ph' }, '?'),
       h('div', { class: 'gi-body' },
         h('b', {}, nameOf(st, pk), pk === me ? ' (you)' : '', pk === s.host ? ' ★' : ''),
         h('div', { class: 'small' }, c ? [c.name + ' · ' + CLASSES[c.cls].name + ' ', typeBadge(c.type)] : 'choosing a hero…')));
@@ -250,8 +251,9 @@ function battle(app, s, st) {
   add(msg, h('div', { class: 'log' }, lines.map((l) => h('div', { class: 'll ' + (l.kind || '') }, l.text))));
   panel.append(msg);
 
-  const root = h('div', { class: 'battle' },
+  const root = h('div', { class: 'battle', style: { '--k': String(spriteScale) } },
     topbar(app, s.name, true), sky, status, field, panel);
+  fitSprites(root, sky, field);
 
   // Play hit numbers for a round that resolved since we last looked.
   if (ui.seen !== st.resolved) {
@@ -259,6 +261,19 @@ function battle(app, s, st) {
     ui.seen = st.resolved;
   }
   return root;
+}
+
+// Sprites are absolutely positioned, so the halves' sizes don't depend on them:
+// measure once laid out and scale sprites to what fits (designed for ~195px each).
+function fitSprites(root, sky, field) {
+  requestAnimationFrame(() => {
+    if (!sky.isConnected) return;
+    const k = Math.max(0.45, Math.min(1.3, sky.clientHeight / 195, field.clientHeight / 195, sky.clientWidth / 360));
+    if (Math.abs(k - spriteScale) > 0.01) {
+      spriteScale = k;
+      root.style.setProperty('--k', String(k));
+    }
+  });
 }
 
 function playLog(log) {

@@ -70,5 +70,6 @@ function render() {
 }
 
 window.addEventListener('hashchange', render);
+window.addEventListener('resize', () => { if (route().name === 'session') scheduleRender(); });
 if (app.identity) start();
 render();

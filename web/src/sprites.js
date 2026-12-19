@@ -96,8 +96,9 @@ function draw(rows, pal, scale) {
     }
   });
   cv.className = 'px';
-  cv.style.width = w * scale + 'px';
-  cv.style.height = h * scale + 'px';
+  // --k lets a screen shrink or grow all sprites to fit (the battle screen sets it).
+  cv.style.width = 'calc(' + w * scale + 'px * var(--k, 1))';
+  cv.style.height = 'calc(' + h * scale + 'px * var(--k, 1))';
   return cv;
 }
 
