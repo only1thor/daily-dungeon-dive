@@ -51,6 +51,14 @@ To play all three players in one browser, open
 profile with its own key. Joining works by pasting the invite text (under
 "Invite as text") instead of scanning.
 
+**Solo practice** (`web/public/demo.html`, code in `web/src/demo.js`) plays a full
+run offline with the real rules and battle screen: you pick a hero, bots play
+the other two (`web/src/bots.js`), and nothing touches Nostr. Open it at
+`http://localhost:8000/demo.html`, from "Solo practice" on the app's home
+screen, or straight from disk after `npm run build` (it is also embedded in the
+whiteboard). Tap a teammate to "Play as" them, untick the bots option to give
+every hero's orders yourself, or start at a later boss to test it directly.
+
 ## How it works
 
 **Identity.** On first launch the player creates a Nostr key or imports one (nsec or
@@ -117,6 +125,8 @@ scripts/build-apk.sh      web build + APK (+ publish to the local F-Droid repo)
 scripts/fdroid-serve.sh   local F-Droid repo for installing test builds over Wi-Fi
 android/                  WebView shell (Java), serves web/public as app assets
 web/src/game.js           rules, classes, bosses, deterministic simulation
+web/src/demo.js           solo practice: offline run with bot teammates
+web/src/bots.js           hero AI for the demo and balance tests
 web/src/session.js        games, invites, encryption, event cache, relay sync
 web/src/relay.js          minimal Nostr relay pool
 web/src/ui/               screens (setup, home, join/scan, lobby, battle, heroes, profile)

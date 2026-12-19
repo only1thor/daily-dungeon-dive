@@ -70,6 +70,7 @@ export function homeScreen(app) {
     h('h2', {}, 'Your games'),
     games.length ? h('div', { class: 'games' }, games)
       : h('p', { class: 'muted' }, 'No games yet. Meet up with two friends: one hosts, the other two scan the host\'s QR code.'),
+    btn('Solo practice (offline, with bots)', () => { location.href = 'demo.html'; }),
     h('div', { class: 'row2 bottom' }, btn('My heroes', () => app.go('/roster')), btn('Profile & relays', () => app.go('/profile'))));
 }
 

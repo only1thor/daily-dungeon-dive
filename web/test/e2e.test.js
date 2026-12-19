@@ -47,7 +47,9 @@ const players = ['Ann', 'Bo', 'Cy'].map((name) => {
 const as = (p, fn) => { globalThis.localStorage = p.storage; return fn(p.s); };
 
 // relay never sees plaintext
-const leak = () => relay.events.some((e) => /"t"|"sid"|"char"|Mira|Rynn|Brakk/.test(e.content) || !/^[A-Za-z0-9+/=]+$/.test(e.content) || e.kind !== KIND);
+// (checks the decoded bytes: matching names against the base64 text itself fails at random)
+const leak = () => relay.events.some((e) => e.kind !== KIND || !/^[A-Za-z0-9+/=]+$/.test(e.content) ||
+  /"t"|"sid"|"char"|Mira|Rynn|Brakk/.test(Buffer.from(e.content, 'base64').toString('latin1')));
 
 const [A, B, C] = players;
 const game = as(A, (s) => s.create('Test night'));

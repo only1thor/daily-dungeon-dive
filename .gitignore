@@ -1,5 +1,6 @@
 web/node_modules/
 web/public/app.js
+web/public/demo.js
 web/test/out/
 android/.gradle/
 android/build/

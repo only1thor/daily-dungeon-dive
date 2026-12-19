@@ -21,6 +21,7 @@ export function gameScreen(app, id) {
 const nameOf = (st, pk) => st.names[pk] || short(pk);
 
 function removeButton(app, s) {
+  if (app.demo) return btn('New run', () => app.demo.restart(), 'small primary');
   return btn('Remove game', () => {
     if (!confirm('Remove "' + s.name + '" from this device? The other players keep their copy.')) return;
     if (confirm('Also ask the relays to delete your events for this game?\n\nDo this when the game is over or abandoned. (Events expire on their own after 90 days anyway.)')) {
@@ -205,8 +206,9 @@ function battle(app, s, st) {
       P.dots.length ? row('Poison', P.dots.map((d) => d.dmg + '×' + d.turns).join(', ')) : null);
 
     if (pk !== me) {
-      add(right, h('div', { class: 'lock' }, '🔒 Played by ', h('b', {}, nameOf(st, pk)), '. You can look, but only they can give orders.',
-        st.phase === 'battle' ? h('div', { class: 'mt' }, st.waiting.includes(pk) ? 'Still choosing…' : P.hp > 0 ? '✓ Ready' : 'Knocked out') : null));
+      add(right, h('div', { class: 'lock' }, app.demo ? (app.demo.auto ? '🤖 A bot plays ' + c.name + '.' : '') : ['🔒 Played by ', h('b', {}, nameOf(st, pk)), '. You can look, but only they can give orders.'],
+        st.phase === 'battle' ? h('div', { class: 'mt' }, st.waiting.includes(pk) ? 'Still choosing…' : P.hp > 0 ? '✓ Ready' : 'Knocked out') : null),
+        app.demo && P.hp > 0 ? btn('Play as ' + c.name, () => app.demo.playAs(pk), 'small') : null);
     } else if (st.phase !== 'battle') {
       add(right, h('div', { class: 'lock' }, '—'));
     } else if (P.hp <= 0) {
@@ -215,7 +217,8 @@ function battle(app, s, st) {
       const a = st.chosen[me];
       const ab = a && cls.abilities.find((x) => x.id === a.ability);
       add(right, h('div', { class: 'h' }, 'WAITING…'), h('div', { class: 'lock' }, ab ? 'You chose ' + ab.name + '.' : '', h('br'),
-        'Waiting for ', st.waiting.map((m) => st.chars[m].name).join(', ') || 'the round to resolve', '.'));
+        'Waiting for ', st.waiting.map((m) => st.chars[m].name).join(', ') || 'the round to resolve', '.'),
+        app.demo && !app.demo.auto && st.waiting.length ? btn('Play as ' + st.chars[st.waiting[0]].name, () => app.demo.playAs(st.waiting[0]), 'small primary') : null);
     } else if (ui.pending) {
       add(right, h('div', { class: 'h' }, ui.pending.name.toUpperCase()),
         h('div', { class: 'lock' }, ui.pending.target === 'ally' ? 'Tap an ally (or yourself) to protect.' : 'Tap an enemy to target.'),

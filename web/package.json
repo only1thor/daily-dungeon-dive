@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --format=iife --target=es2020 --minify --outfile=public/app.js",
-    "dev": "esbuild src/main.js --bundle --format=iife --target=es2020 --outfile=public/app.js --servedir=public --serve=8000 --watch",
+    "build": "esbuild app=src/main.js demo=src/demo.js --bundle --format=iife --target=es2020 --minify --outdir=public",
+    "dev": "esbuild app=src/main.js demo=src/demo.js --bundle --format=iife --target=es2020 --outdir=public --servedir=public --serve=8000 --watch",
     "test": "node test/sim.test.js && node test/qr.test.js && node test/relay.test.js && node test/e2e.test.js"
   },
   "dependencies": {
