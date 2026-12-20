@@ -1,12 +1,18 @@
-web/node_modules/
-web/public/app.js
-web/public/demo.js
-web/test/out/
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
+# web
+node_modules/
+public/app.js
+public/demo.js
+public/sw.js
+test/out/
+
+# android shell
+platforms/android/.gradle/
+platforms/android/build/
+platforms/android/app/build/
+platforms/android/local.properties
+platforms/android/fdroid/
+*.apk
+
+# nix
 .direnv/
 result
-*.apk
-fdroid/

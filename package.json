@@ -1,0 +1,20 @@
+{
+  "name": "bossrush",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --dev",
+    "test": "node test/sim.test.js && node test/qr.test.js && node test/relay.test.js && node test/e2e.test.js",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "nostr-tools": "^2.10.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

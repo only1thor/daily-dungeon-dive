@@ -1,7 +1,11 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #0d0b18; color: #eef; }
 body { font: 15px/1.4 'Courier New', ui-monospace, monospace; -webkit-tap-highlight-color: transparent; }
-#app { height: 100%; overflow-y: auto; max-width: 520px; margin: 0 auto; }
+#app { height: 100%; overflow-y: auto; max-width: 520px; margin: 0 auto; box-sizing: border-box;
+  /* installed PWA: stay clear of status/navigation bars and notches (0 in the Android shell) */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.update-toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+  padding: 10px 16px; border: 2px solid #f2c14e; border-radius: 8px; background: #1a1530; color: #fff; font: inherit; cursor: pointer; }
 canvas.px { image-rendering: pixelated; display: block; }
 h1, h2, h3 { margin: 0; }
 h2 { font-size: 15px; color: #ffd84a; margin: 18px 0 8px; letter-spacing: 1px; text-transform: uppercase; }

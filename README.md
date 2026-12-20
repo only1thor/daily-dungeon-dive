@@ -1,68 +1,58 @@
 # Boss Rush
 
-A three-player, turn-based boss rush for Android, in portrait. Players meet in
+A three-player, turn-based boss rush for phones, in portrait. Players meet in
 person, pair by scanning a QR code, and then play asynchronously: each player
 picks a move whenever they have time. All game traffic goes through public
 Nostr relays, encrypted so that only the three players can read it.
 
-## Build
+It is a static web app (installable as a PWA), published to GitHub Pages. A thin
+Android WebView shell in `platforms/android/` wraps the same files as an APK.
 
-Everything needed is in the nix dev shell (Android SDK, JDK 17, Gradle 8, Node 22):
-
-```sh
-nix develop
-scripts/build-apk.sh          # web bundle + android/app/build/outputs/apk/release/app-release.apk
-adb install -r android/app/build/outputs/apk/release/app-release.apk
-```
-
-The first build downloads the Android Gradle plugin and npm packages, so it needs network.
-Every build gets a higher version code, so it always installs as an update.
-
-### Installing test builds over Wi-Fi (local F-Droid repo)
-
-In a terminal you keep open:
+## Develop
 
 ```sh
-nix develop -c scripts/fdroid-serve.sh      # port 8888, or FDROID_PORT=…
-```
-
-On each phone, once: F-Droid → Settings → Repositories → + → scan the QR code it prints.
-After that, every `scripts/build-apk.sh` publishes the new APK into the repo (keeping the
-3 newest). Pull down to refresh in F-Droid and the update appears. The repo and its signing
-key live in `fdroid/` (git-ignored); only `fdroid/repo` is served.
-
-The NixOS firewall must allow the port: `networking.firewall.allowedTCPPorts = [ 8888 ];`,
-or for the current boot only `sudo iptables -I nixos-fw -p tcp --dport 8888 -j nixos-fw-accept`.
-
-## Develop and test without a phone
-
-The game is a plain web app (`web/`) shown inside a thin Android WebView (`android/`).
-It runs the same in a desktop browser:
-
-```sh
-cd web
-npm install
+nix develop        # or any Node 22
+npm ci
 npm run dev        # http://localhost:8000 — rebuilds on save, reload the page
-npm test           # rules/balance, QR round-trip, full 3-player sync over a fake relay
+npm test           # rules/balance, QR round-trip, relay politeness, 3-player sync
+npm run build      # the static site in public/
 ```
 
-To play all three players in one browser, open
-`http://localhost:8000/?p=1`, `?p=2` and `?p=3`: each `p` value is a separate
-profile with its own key. Joining works by pasting the invite text (under
-"Invite as text") instead of scanning.
+**Solo practice** (`/demo.html`, code in `src/demo.js`) plays a full run offline
+with the real rules and battle screen: you pick a hero, bots play the other two
+(`src/bots.js`), and nothing touches Nostr. It is also on the app's home screen,
+embedded in the whiteboard, and works straight from disk after `npm run build`.
+Tap a teammate to "Play as" them, untick the bots option to give every hero's
+orders yourself, or start at a later boss.
 
-**Solo practice** (`web/public/demo.html`, code in `web/src/demo.js`) plays a full
-run offline with the real rules and battle screen: you pick a hero, bots play
-the other two (`web/src/bots.js`), and nothing touches Nostr. Open it at
-`http://localhost:8000/demo.html`, from "Solo practice" on the app's home
-screen, or straight from disk after `npm run build` (it is also embedded in the
-whiteboard). Tap a teammate to "Play as" them, untick the bots option to give
-every hero's orders yourself, or start at a later boss to test it directly.
+**Three players in one browser:** open `http://localhost:8000/?p=1`, `?p=2` and
+`?p=3`. Each `p` value is a separate profile with its own key. Join by pasting the
+invite text (under "Invite as text") instead of scanning.
+
+## Publish (GitHub Pages)
+
+Every push to `main` runs `.github/workflows/pages.yml`: `npm ci`, `npm test`,
+`npm run build`, then deploys `public/`. One-time setup on GitHub: Settings → Pages →
+Build and deployment → Source: **GitHub Actions**.
+
+The site works under any sub-path (`https://<user>.github.io/<repo>/`). On the hosted
+https site the app registers a service worker (`src/sw.js`, filled in by
+`scripts/build.mjs`) that caches all files, so the installed app opens offline. Each
+deploy changes the cache version; an open app shows "New version available".
+HTTPS is required for the camera (QR scanning) and for installing.
+
+Icons are drawn from a game sprite by `npm run icons` (`scripts/make-icons.mjs`) and committed.
+
+## Android
+
+See [platforms/android/README.md](platforms/android/README.md): APK builds with nix and a
+local F-Droid repo for installing test builds over Wi-Fi. The shell serves `public/`
+as app assets, so it needs no changes for game work.
 
 ## How it works
 
 **Identity.** On first launch the player creates a Nostr key or imports one (nsec or
-hex). The key is stored in the app's WebView storage, which is excluded from Android backups.
+hex). The key is stored in the browser's storage for the site (in the Android shell: WebView storage, excluded from backups).
 
 **Pairing.** The host creates a game, which gets a random id and a random 32-byte
 secret. The lobby shows both as a QR code (`bossrush:{json}`). The other two players
@@ -77,13 +67,13 @@ party list, so nobody can act for another player.
 
 **State.** There is no server and no "current state" event. Each app keeps every event
 of its games, and the game state is recomputed from those events by a deterministic
-simulation (`web/src/game.js`). Randomness is seeded from the game id, fight and round,
+simulation (`src/game.js`). Randomness is seeded from the game id, fight and round,
 so all three phones get identical results. Clients are trusted not to cheat.
 
 **Sync.** Apps subscribe to their unfinished games on all relays (their own list plus
 the game's) and cache events locally. Players who come back later catch up from the relays.
 
-**Being polite to relays** (`web/src/relay.js`, `web/src/session.js`):
+**Being polite to relays** (`src/relay.js`, `src/session.js`):
 
 - **Rate limit:** at most 2 events per second per relay, with bursts of up to 6.
 - **Relay replies:** `rate-limited:` pauses sending to that relay for 90 s. `blocked:`,
@@ -120,25 +110,27 @@ the game's) and cache events locally. Players who come back later catch up from 
 ## Layout
 
 ```
-flake.nix                 dev shell (Android SDK 36, build-tools 35, JDK 17, Gradle 8, Node 22)
-scripts/build-apk.sh      web build + APK (+ publish to the local F-Droid repo)
-scripts/fdroid-serve.sh   local F-Droid repo for installing test builds over Wi-Fi
-android/                  WebView shell (Java), serves web/public as app assets
-web/src/game.js           rules, classes, bosses, deterministic simulation
-web/src/demo.js           solo practice: offline run with bot teammates
-web/src/bots.js           hero AI for the demo and balance tests
-web/src/session.js        games, invites, encryption, event cache, relay sync
-web/src/relay.js          minimal Nostr relay pool
-web/src/ui/               screens (setup, home, join/scan, lobby, battle, heroes, profile)
-web/test/                 sim, QR and end-to-end tests; screens.sh renders screenshots
+src/game.js               rules, classes, bosses, deterministic simulation
+src/session.js            games, invites, encryption, event cache, relay sync
+src/relay.js              minimal, rate-limited Nostr relay pool
+src/ui/                   screens (setup, home, join/scan, lobby, battle, heroes, profile)
+src/sprites.js            pixel-art sprites
+src/demo.js, src/bots.js  solo practice with bot teammates (bots also drive the balance tests)
+src/pwa.js, src/sw.js     service worker registration and template
+public/                   static site: html, css, manifest, icons (+ built app.js, demo.js, sw.js)
+scripts/                  build.mjs (bundle + service worker), make-icons.mjs
+test/                     sim, QR, relay and end-to-end tests; screens.sh renders screenshots
+platforms/android/        Android WebView shell, APK build and F-Droid scripts
 whiteboard/               brainstorming board used to design the game
+.github/workflows/        GitHub Pages deploy
 ```
 
 ## Known limits
 
-- The secret key is in WebView localStorage, not the Android Keystore.
-- No notifications yet: you see "Your move" when you open the app.
+- The secret key is in browser storage. The app asks the browser to keep it, but
+  players should back up their key (nsec) from Profile & relays.
+- No notifications: you see "Your move" when you open the app.
 - A device that is offline for more than 90 days, or for 14 days after a win, may find
-  the events gone from relays. It still has its own copy, but a brand-new install could not rebuild that game.
-  You can change the relay list under Profile & relays.
-- `assembleRelease` is signed with the debug key; set up a real keystore before distributing.
+  the events gone from relays. It still has its own copy, but a brand-new install could
+  not rebuild that game. You can change the relay list under Profile & relays.
+- Keys and games don't move between the website and the APK (separate storage).

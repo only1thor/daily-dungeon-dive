@@ -38,10 +38,10 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // The game itself is the web app in ../web/public (built by `npm run build`).
+    // The game itself is the web app in the repo root's public/ (built by `npm run build`).
     sourceSets {
         main {
-            assets.srcDirs += ['../../web/public']
+            assets.srcDirs += ['../../../public']
         }
     }
 }
@@ -53,8 +53,8 @@ dependencies {
 // Fail early with a clear message if the web bundle was not built.
 tasks.register('checkWebBundle') {
     doLast {
-        if (!file('../../web/public/app.js').exists()) {
-            throw new GradleException('web/public/app.js is missing: run `npm install && npm run build` in web/ first (or use scripts/build-apk.sh).')
+        if (!file('../../../public/app.js').exists()) {
+            throw new GradleException('public/app.js is missing: run `npm ci && npm run build` in the repo root first (or use platforms/android/build-apk.sh).')
         }
     }
 }

@@ -108,7 +108,12 @@ export function heroCanvas(cls, type, scale) {
   return draw(HERO[cls], { ...BASE, [a]: t.color, [b]: t.dark }, scale);
 }
 
+// Rows and palette of an enemy sprite (also used to draw the app icons).
+export function enemyPixels(sprite, type) {
+  return { rows: ENEMY[sprite].map((r) => r + r.split('').reverse().join('')), pal: { ...BASE, ...ENEMY_PAL[type] } };
+}
+
 export function enemyCanvas(e, scale) {
-  const rows = ENEMY[e.sprite].map((r) => r + r.split('').reverse().join(''));
-  return draw(rows, { ...BASE, ...ENEMY_PAL[e.type] }, scale || e.scale);
+  const { rows, pal } = enemyPixels(e.sprite, e.type);
+  return draw(rows, pal, scale || e.scale);
 }

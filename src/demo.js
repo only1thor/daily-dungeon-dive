@@ -9,6 +9,7 @@ import { simulate, CLASSES, TYPES, BOSSES } from './game.js';
 import { heroCanvas } from './sprites.js';
 import { botAction } from './bots.js';
 import { randomHex } from './util.js';
+import { setupPwa } from './pwa.js';
 
 const PKS = ['1'.repeat(64), '2'.repeat(64), '3'.repeat(64)];
 const CLS = Object.keys(CLASSES), TYP = Object.keys(TYPES);
@@ -149,3 +150,4 @@ function render() {
 window.addEventListener('resize', () => { if (game) render(); });
 window.bossrushDemo = { opts, render, get game() { return game; } };
 render();
+setupPwa();

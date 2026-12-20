@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Serves a local F-Droid repo with Boss Rush test builds on your network.
-# Keep it running in a terminal (Ctrl-C stops it). scripts/build-apk.sh publishes
+# Keep it running in a terminal (Ctrl-C stops it). build-apk.sh publishes
 # each new build into the repo; the phones see it after refreshing F-Droid.
-# Run inside `nix develop`. Port: FDROID_PORT (default 8888).
+# Run inside `nix develop .#android`. Port: FDROID_PORT (default 8888).
 set -euo pipefail
-root="$(cd "$(dirname "$0")/.." && pwd)"
-dir="$root/fdroid"            # holds the repo signing key: never commit or serve this folder itself
+here="$(cd "$(dirname "$0")" && pwd)"   # platforms/android
+dir="$here/fdroid"            # holds the repo signing key: never commit or serve this folder itself
 port="${FDROID_PORT:-8888}"
 
 for tool in fdroid python3 keytool; do
-  command -v "$tool" >/dev/null || { echo "'$tool' not found: run this inside 'nix develop'." >&2; exit 1; }
+  command -v "$tool" >/dev/null || { echo "'$tool' not found: run this inside 'nix develop .#android'." >&2; exit 1; }
 done
 
 ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
@@ -53,7 +53,7 @@ echo
 echo "F-Droid repo: $add_url"
 command -v qrencode >/dev/null && qrencode -t ANSIUTF8 "$add_url"
 echo "On each phone: F-Droid → Settings → Repositories → + → scan the QR (or type the URL)."
-echo "Builds from scripts/build-apk.sh appear here; pull down to refresh in F-Droid."
+echo "Builds from platforms/android/build-apk.sh appear here; pull down to refresh in F-Droid."
 echo "Firewall: port $port/tcp must be open. Serving now, Ctrl-C to stop."
 echo
 exec python3 -m http.server "$port" --bind 0.0.0.0 --directory "$dir/public"

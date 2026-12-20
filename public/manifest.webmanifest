@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Boss Rush",
+  "short_name": "Boss Rush",
+  "description": "A three-player boss rush. Pair in person, then play at your own pace; games sync encrypted over Nostr.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0b18",
+  "theme_color": "#0d0b18",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Solo practice", "url": "demo.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

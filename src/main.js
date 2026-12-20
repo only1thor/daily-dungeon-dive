@@ -6,6 +6,7 @@ import { Sessions } from './session.js';
 import { updateDot } from './ui/dom.js';
 import { setupScreen, homeScreen, newGameScreen, joinScreen, rosterScreen, profileScreen } from './ui/screens.js';
 import { gameScreen } from './ui/game.js';
+import { setupPwa } from './pwa.js';
 
 const SCREENS = {
   home: homeScreen,
@@ -73,3 +74,4 @@ window.addEventListener('hashchange', render);
 window.addEventListener('resize', () => { if (route().name === 'session') scheduleRender(); });
 if (app.identity) start();
 render();
+setupPwa();
