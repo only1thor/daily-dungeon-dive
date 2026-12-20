@@ -140,6 +140,16 @@ export class Sessions {
     try { return INVITE_PREFIX + b64urlDecode(payload); } catch { throw new Error('That is not a Boss Rush invite link.'); }
   }
 
+  // Anything a player might scan or paste: the share link, its bare #/join/<payload>
+  // fragment, or the older bossrush:<json> text. The QR code now carries the link.
+  parseInvite(raw) {
+    const t = (raw || '').trim();
+    const m = /#\/join\/([A-Za-z0-9_-]+)/.exec(t);
+    if (m) return this.fromInviteLink(m[1]);
+    if (/^https?:\/\//i.test(t)) throw new Error('That is not a Boss Rush invite link.');
+    return t;
+  }
+
   joinInvite(text) {
     const t = (text || '').trim();
     if (!t.startsWith(INVITE_PREFIX)) throw new Error('That is not a Boss Rush invite.');

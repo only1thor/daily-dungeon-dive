@@ -28,7 +28,7 @@ orders yourself, or start at a later boss.
 
 **Three players in one browser:** open `http://localhost:8000/?p=1`, `?p=2` and
 `?p=3`. Each `p` value is a separate profile with its own key. Join by pasting the
-invite text (under "Invite as text") instead of scanning.
+invite link (under "Invite link and text") instead of scanning.
 
 ## Publish (GitHub Pages)
 
@@ -56,12 +56,14 @@ as app assets, so it needs no changes for game work.
 hex). The key is stored in the browser's storage for the site (in the Android shell: WebView storage, excluded from backups).
 
 **Pairing.** The host creates a game, which gets a random id and a random 32-byte
-secret. The lobby offers it as a QR code (`bossrush:{json}`), an invite text, and a
-link (`https://…/#/join/<base64url of the same json>`). The link payload lives in
-the URL fragment, so it never reaches the site host or link-preview bots, but
-anyone who gets the link can join — share it only with the party. When three
-players have joined, the host's app sends a `lock` event that fixes the party;
-later scans and links are ignored.
+secret. The lobby offers it as a QR code, an invite link
+(`https://…/#/join/<base64url of the invite json>`), and the older invite text
+(`bossrush:{json}`). The QR code is that same link, so the phone's own camera scanner
+opens the app and the in-app scanner reads it too; the invite text is kept for
+pasting. The link payload lives in the URL fragment, so it never reaches the site
+host or link-preview bots, but anyone who gets the link can join — share it only with
+the party. When three players have joined, the host's app sends a `lock` event that
+fixes the party; later scans and links are ignored.
 
 **Encryption.** Every event is a regular Nostr event of kind `4762` with one tag,
 `["s", <game id>]`. Its content is NIP-44 v2 ciphertext, using the game secret as
@@ -140,7 +142,8 @@ whiteboard/               brainstorming board used to design the game
 - An invite link (or forwarded QR) can be passed on: the three seats go to whoever
   joins first, and the host locks the party once three are in. Share it only with
   your party.
-- Tapping an invite link opens the site in the browser (also when the PWA or the APK
-  is installed; the APK has separate storage, so it needs the QR scanner or pasted
-  invite text instead).
+- The QR code is the invite link itself: a phone's camera scanner opens the site and
+  joins (in the browser — the APK has separate storage and no VIEW intent filter), and
+  the in-app scanner accepts the same QR. Pasting works with either the link or the
+  older `bossrush:` text.
 - Keys and games don't move between the website and the APK (separate storage).

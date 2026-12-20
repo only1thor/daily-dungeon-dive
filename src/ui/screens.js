@@ -89,7 +89,7 @@ export function newGameScreen(app) {
 export function joinScreen(app, _arg, error) {
   const video = h('video', { class: 'scan-video', muted: true, playsInline: true, autoplay: true });
   const msg = h('p', { class: error ? 'err' : 'muted small' }, error || 'Point the camera at the host\'s QR code, or open the invite link they sent you.');
-  const ta = h('textarea', { rows: '3', placeholder: '…or paste the invite text (' + INVITE_PREFIX + '…)' });
+  const ta = h('textarea', { rows: '3', placeholder: '…or paste the invite link or text (' + INVITE_PREFIX + '…)' });
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   let stream = null, timer = 0, done = false;
@@ -97,7 +97,7 @@ export function joinScreen(app, _arg, error) {
   const tryJoin = (text) => {
     if (done) return;
     try {
-      const id = app.sessions.joinInvite(text);
+      const id = app.sessions.joinInvite(app.sessions.parseInvite(text));
       done = true;
       app.go('/session/' + id);
     } catch (e) { msg.textContent = e.message; msg.className = 'err'; }
@@ -111,7 +111,7 @@ export function joinScreen(app, _arg, error) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-      if (code && code.data.startsWith(INVITE_PREFIX)) { tryJoin(code.data); return; }
+      if (code && (code.data.startsWith(INVITE_PREFIX) || /#\/join\/[A-Za-z0-9_-]+/.test(code.data))) { tryJoin(code.data); return; }
     }
     timer = setTimeout(scan, 200);
   };

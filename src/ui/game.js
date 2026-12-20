@@ -55,9 +55,11 @@ function lobby(app, s, st) {
     const text = app.sessions.invite(s);
     const link = app.sessions.inviteLink(s, location.origin + location.pathname);
     const canvas = h('canvas', { class: 'qr' });
-    QRCode.toCanvas(canvas, text, { width: 280, margin: 2, errorCorrectionLevel: 'L' }, (err) => { if (err) console.error(err); });
+    // The QR carries the same link as the Share button, so the phone's own camera
+    // scanner opens it and the in-app scanner accepts it too.
+    QRCode.toCanvas(canvas, link, { width: 280, margin: 2, errorCorrectionLevel: 'L' }, (err) => { if (err) console.error(err); });
     parts.push(h('div', { class: 'invite' },
-      h('p', {}, 'Send the other players this invite link, or let them scan the QR in the app:'),
+      h('p', {}, 'Share this invite link, or let the others scan the QR with the app or their phone camera:'),
       btn('Share invite link', (e) => {
         if (navigator.share) navigator.share({ title: s.name, text: 'Join my Boss Rush game', url: link }).catch(() => {});
         else copyText(link, e.target);

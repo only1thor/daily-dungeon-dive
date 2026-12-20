@@ -93,5 +93,13 @@ const textData = JSON.parse(as(A, (s) => s.invite(game)).slice(INVITE_PREFIX.len
 assert.deepEqual(JSON.parse(b64urlDecode(payload)), textData);
 assert.deepEqual(b64urlDecode(b64urlEncode('æøå ⚔️')), 'æøå ⚔️');
 
+// ---- parseInvite accepts the link, its bare fragment, and the old text
+assert.equal(as(B, (s) => s.parseInvite(link)), as(A, (s) => s.invite(game)));
+assert.equal(as(B, (s) => s.parseInvite('#/join/' + payload)), as(A, (s) => s.invite(game)));
+assert.equal(as(B, (s) => s.parseInvite('  ' + link + '\n')), as(A, (s) => s.invite(game)));
+assert.equal(as(B, (s) => s.parseInvite(as(A, (s) => s.invite(game)))), as(A, (s) => s.invite(game)));
+assert.throws(() => as(B, (s) => s.parseInvite('https://example.com/other')), /not a Boss Rush invite link/);
+assert.throws(() => as(B, (s) => s.joinInvite(s.parseInvite(link.slice(0, -4) + '!!!!'))), /damaged/);
+
 console.log('invite: link is', link.length, 'chars; round-trip, re-open, relays, old link and bad links all ok');
 process.exit(0);

@@ -22,8 +22,13 @@ npm run dev     # http://localhost:8000
   the game key is still a symmetric NIP-44 conversation key; players sign with their
   own keys.
 - `src/session.js`: `inviteData()` is the single source for text/link/QR payloads;
-  `inviteLink(s, base)` and `fromInviteLink(payload)` convert; `c` (host creation time
-  in seconds) rides along so old links can be spotted.
+  `inviteLink(s, base)` and `fromInviteLink(payload)` convert; `parseInvite(raw)`
+  accepts a link, a `#/join/<payload>` fragment, or legacy `bossrush:<json>` text
+  (scanner + paste box use it). `c` (host creation time in seconds) rides along so
+  old links can be spotted.
+- The lobby QR encodes the **invite link** (not the old `bossrush:` text), so a
+  phone's native camera scanner opens the app and joins, and the in-app scanner
+  reads the same code. `src/ui/game.js` renders the QR from `link`.
 - `src/main.js` handles `#/join/<payload>` in `render()` (also after first-run setup):
   it joins, then `history.replaceState` to `#/session/<id>`. Bad payloads show the
   join screen with the error.
