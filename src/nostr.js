@@ -22,7 +22,7 @@ export function parseSecret(input) {
 }
 
 // Game events are encrypted with NIP-44 v2 using the game's shared secret
-// (exchanged in person through the invite QR code) as the conversation key.
+// (shared through the invite QR code or link) as the conversation key.
 export const encryptWith = (plaintext, keyHex) => nip44.v2.encrypt(plaintext, hexToBytes(keyHex));
 export const decryptWith = (payload, keyHex) => nip44.v2.decrypt(payload, hexToBytes(keyHex));
 

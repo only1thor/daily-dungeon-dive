@@ -59,11 +59,24 @@ function render() {
   const sameRoute = root.dataset.route === location.hash;
   root.innerHTML = '';
   if (!app.identity) {
-    root.append(setupScreen(app, () => { start(); app.go('/home'); render(); }));
+    // Keep the hash: after setup an invite link still joins the game.
+    root.append(setupScreen(app, () => { start(); if (route().name !== 'join') app.go('/home'); render(); }));
     return;
   }
-  const r = route();
-  const out = (SCREENS[r.name] || homeScreen)(app, r.arg);
+  let r = route();
+  let joinError = '';
+  if (r.name === 'join' && r.arg) {
+    // Opened an invite link (#/join/<payload>): join, then show the game.
+    try {
+      const id = app.sessions.joinInvite(app.sessions.fromInviteLink(r.arg));
+      history.replaceState(null, '', '#/session/' + id);
+      r = { name: 'session', arg: id };
+    } catch (e) {
+      joinError = e.message;
+      r = { name: 'join', arg: null };
+    }
+  }
+  const out = (SCREENS[r.name] || homeScreen)(app, r.arg, joinError);
   if (out instanceof Node) root.append(out);
   else { root.append(out.el); cleanup = out.cleanup || null; }
   root.dataset.route = location.hash;

@@ -1,9 +1,10 @@
 # Boss Rush
 
-A three-player, turn-based boss rush for phones, in portrait. Players meet in
-person, pair by scanning a QR code, and then play asynchronously: each player
-picks a move whenever they have time. All game traffic goes through public
-Nostr relays, encrypted so that only the three players can read it.
+A three-player, turn-based boss rush for phones, in portrait. One player hosts,
+shares an invite link (or shows a QR code), and then the three play
+asynchronously: each player picks a move whenever they have time. All game
+traffic goes through public Nostr relays, encrypted so that only the three
+players can read it.
 
 It is a static web app (installable as a PWA), published to GitHub Pages. A thin
 Android WebView shell in `platforms/android/` wraps the same files as an APK.
@@ -55,9 +56,12 @@ as app assets, so it needs no changes for game work.
 hex). The key is stored in the browser's storage for the site (in the Android shell: WebView storage, excluded from backups).
 
 **Pairing.** The host creates a game, which gets a random id and a random 32-byte
-secret. The lobby shows both as a QR code (`bossrush:{json}`). The other two players
-scan it, so the secret is only ever shared in person. When three players have joined,
-the host's app sends a `lock` event that fixes the party; later scans are ignored.
+secret. The lobby offers it as a QR code (`bossrush:{json}`), an invite text, and a
+link (`https://…/#/join/<base64url of the same json>`). The link payload lives in
+the URL fragment, so it never reaches the site host or link-preview bots, but
+anyone who gets the link can join — share it only with the party. When three
+players have joined, the host's app sends a `lock` event that fixes the party;
+later scans and links are ignored.
 
 **Encryption.** Every event is a regular Nostr event of kind `4762` with one tag,
 `["s", <game id>]`. Its content is NIP-44 v2 ciphertext, using the game secret as
@@ -133,4 +137,10 @@ whiteboard/               brainstorming board used to design the game
 - A device that is offline for more than 90 days, or for 14 days after a win, may find
   the events gone from relays. It still has its own copy, but a brand-new install could
   not rebuild that game. You can change the relay list under Profile & relays.
+- An invite link (or forwarded QR) can be passed on: the three seats go to whoever
+  joins first, and the host locks the party once three are in. Share it only with
+  your party.
+- Tapping an invite link opens the site in the browser (also when the PWA or the APK
+  is installed; the APK has separate storage, so it needs the QR scanner or pasted
+  invite text instead).
 - Keys and games don't move between the website and the APK (separate storage).

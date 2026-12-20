@@ -53,14 +53,26 @@ function lobby(app, s, st) {
 
   if (st.members.length < 3) {
     const text = app.sessions.invite(s);
+    const link = app.sessions.inviteLink(s, location.origin + location.pathname);
     const canvas = h('canvas', { class: 'qr' });
     QRCode.toCanvas(canvas, text, { width: 280, margin: 2, errorCorrectionLevel: 'L' }, (err) => { if (err) console.error(err); });
     parts.push(h('div', { class: 'invite' },
-      h('p', {}, 'The other players scan this with "Join (scan QR)":'),
+      h('p', {}, 'Send the other players this invite link, or let them scan the QR in the app:'),
+      btn('Share invite link', (e) => {
+        if (navigator.share) navigator.share({ title: s.name, text: 'Join my Boss Rush game', url: link }).catch(() => {});
+        else copyText(link, e.target);
+      }, 'primary'),
       canvas,
-      h('details', {}, h('summary', {}, 'Invite as text (for testing)'),
+      h('details', {}, h('summary', {}, 'Invite link and text (for testing)'),
+        h('textarea', { rows: '4', readOnly: true, value: link, onclick: (e) => e.target.select() }),
+        btn('Copy invite link', (e) => copyText(link, e.target)),
         h('textarea', { rows: '4', readOnly: true, value: text, onclick: (e) => e.target.select() }),
         btn('Copy invite', (e) => copyText(text, e.target)))));
+  }
+
+  const ageDays = Math.floor((Date.now() - s.created) / 86400000);
+  if (st.phase === 'lobby' && !st.locked && ageDays >= 30) {
+    parts.push(h('p', { class: 'muted small' }, 'This game was started ' + ageDays + ' days ago. Relays may have dropped its events, so an old invite might not find the other players.'));
   }
 
   if (!isMember) {

@@ -1,9 +1,9 @@
 // Games ("sessions"): invites, encrypted event publishing, local cache and relay sync.
 //
 // A game is { id, key, host, name, relays, created }. `key` is a random 32-byte
-// secret shared only through the in-person QR invite; every event's content is
-// NIP-44 encrypted with it, so relays (and anyone else) see only opaque blobs
-// tagged with the random game id.
+// secret shared only through the invite (the host's QR code or invite link);
+// every event's content is NIP-44 encrypted with it, so relays (and anyone
+// else) see only opaque blobs tagged with the random game id.
 //
 // Being a good relay citizen:
 //  - every event carries a NIP-40 expiration (EXPIRY_DAYS) and a NIP-31 alt tag
@@ -18,7 +18,7 @@
 import { KIND, DEFAULT_RELAYS, INVITE_PREFIX, EXPIRY_DAYS, CLEANUP_AFTER_WIN_DAYS } from './config.js';
 import { signEvent, verify, encryptWith, decryptWith } from './nostr.js';
 import { store } from './storage.js';
-import { randomHex, isHex } from './util.js';
+import { randomHex, isHex, b64urlEncode, b64urlDecode } from './util.js';
 import { simulate } from './game.js';
 
 export class Sessions {
@@ -118,12 +118,26 @@ export class Sessions {
     return s;
   }
 
-  invite(s) {
+  inviteData(s) {
     // Leave the relay list out when it is the default one: a smaller QR scans more easily.
-    const d = { v: 1, i: s.id, k: s.key, h: s.host, n: s.name };
+    const d = { v: 1, i: s.id, k: s.key, h: s.host, n: s.name, c: Math.floor(s.created / 1000) };
     const isDefault = s.relays.length === DEFAULT_RELAYS.length && s.relays.every((r) => DEFAULT_RELAYS.includes(r));
     if (!isDefault) d.r = s.relays;
-    return INVITE_PREFIX + JSON.stringify(d);
+    return d;
+  }
+
+  invite(s) {
+    return INVITE_PREFIX + JSON.stringify(this.inviteData(s));
+  }
+
+  // Invite as a web link. The payload rides in the #fragment, so it is never
+  // sent to the site host and link-preview bots cannot see it.
+  inviteLink(s, base) {
+    return base.replace(/#.*$/, '') + '#/join/' + b64urlEncode(JSON.stringify(this.inviteData(s)));
+  }
+
+  fromInviteLink(payload) {
+    try { return INVITE_PREFIX + b64urlDecode(payload); } catch { throw new Error('That is not a Boss Rush invite link.'); }
   }
 
   joinInvite(text) {
@@ -134,9 +148,14 @@ export class Sessions {
     if (d.v !== 1 || !isHex(d.i, 32) || !isHex(d.k, 64) || !isHex(d.h, 64)) throw new Error('The invite is damaged.');
     if (!this.get(d.i)) {
       const relays = Array.isArray(d.r) ? d.r.filter((r) => typeof r === 'string' && /^wss?:\/\//.test(r)).slice(0, 10) : DEFAULT_RELAYS;
-      this.add({ id: d.i, key: d.k, host: d.h, name: String(d.n || 'Boss Rush').slice(0, 32), relays, created: Date.now() });
+      // Keep the host's creation time when the invite carries one (v1 links do).
+      const created = typeof d.c === 'number' && Number.isFinite(d.c) && d.c > 0 && d.c * 1000 <= Date.now() + 86400000
+        ? d.c * 1000 : Date.now();
+      this.add({ id: d.i, key: d.k, host: d.h, name: String(d.n || 'Boss Rush').slice(0, 32), relays, created });
     }
-    if (d.h !== this.identity.pk) this.publish(d.i, { t: 'join', name: this.getName() });
+    // No extra join event if we are already seated (e.g. an old link opened twice).
+    const st = this.state(d.i);
+    if (d.h !== this.identity.pk && !st.members.includes(this.identity.pk)) this.publish(d.i, { t: 'join', name: this.getName() });
     return d.i;
   }
 

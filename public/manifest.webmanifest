@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Boss Rush",
   "short_name": "Boss Rush",
-  "description": "A three-player boss rush. Pair in person, then play at your own pace; games sync encrypted over Nostr.",
+  "description": "A three-player boss rush. Share an invite link, then play at your own pace; games sync encrypted over Nostr.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

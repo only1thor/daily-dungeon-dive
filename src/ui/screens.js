@@ -69,7 +69,7 @@ export function homeScreen(app) {
     h('div', { class: 'row2' }, btn('Host a game', () => app.go('/new'), 'primary'), btn('Join (scan QR)', () => app.go('/join'), 'primary')),
     h('h2', {}, 'Your games'),
     games.length ? h('div', { class: 'games' }, games)
-      : h('p', { class: 'muted' }, 'No games yet. Meet up with two friends: one hosts, the other two scan the host\'s QR code.'),
+      : h('p', { class: 'muted' }, 'No games yet. Host a game and send the invite link to two friends.'),
     btn('Solo practice (offline, with bots)', () => { location.href = 'demo.html'; }),
     h('div', { class: 'row2 bottom' }, btn('My heroes', () => app.go('/roster')), btn('Profile & relays', () => app.go('/profile'))));
 }
@@ -81,14 +81,14 @@ export function newGameScreen(app) {
     topbar(app, 'Host a game', true),
     h('label', {}, 'Game name'),
     input,
-    h('p', { class: 'muted small' }, 'You\'ll get a QR code for the other two players to scan in person. It carries the game\'s secret key, so only show it to them.'),
+    h('p', { class: 'muted small' }, 'You\'ll get an invite link and a QR code to send the other two players. They carry the game\'s secret key, so only share them with your party.'),
     btn('Create game', () => { const s = app.sessions.create(input.value); app.go('/session/' + s.id); }, 'primary'));
 }
 
 // ---------- join by scanning ----------
-export function joinScreen(app) {
+export function joinScreen(app, _arg, error) {
   const video = h('video', { class: 'scan-video', muted: true, playsInline: true, autoplay: true });
-  const msg = h('p', { class: 'muted small' }, 'Point the camera at the host\'s QR code.');
+  const msg = h('p', { class: error ? 'err' : 'muted small' }, error || 'Point the camera at the host\'s QR code, or open the invite link they sent you.');
   const ta = h('textarea', { rows: '3', placeholder: '…or paste the invite text (' + INVITE_PREFIX + '…)' });
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });

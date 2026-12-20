@@ -10,6 +10,20 @@ export const randomHex = (n) => bytesToHex(crypto.getRandomValues(new Uint8Array
 export const isHex = (s, len) => typeof s === 'string' && s.length === len && /^[0-9a-f]+$/.test(s);
 export const short = (pk) => pk.slice(0, 6) + '…' + pk.slice(-4);
 
+// URL-safe base64 for invite links (UTF-8 safe, no padding).
+export function b64urlEncode(str) {
+  let bin = '';
+  for (const b of new TextEncoder().encode(str)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function b64urlDecode(s) {
+  if (typeof s !== 'string' || !/^[A-Za-z0-9_-]+$/.test(s)) throw new Error('bad base64url');
+  const padded = s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4);
+  const bin = atob(padded);
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+
 // Deterministic 32-bit string hash (cyrb53 mixing), used to seed the game RNG.
 export function hash32(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
