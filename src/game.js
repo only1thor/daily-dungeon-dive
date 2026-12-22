@@ -29,41 +29,64 @@ export function typeMult(attacker, defender) {
   return 1;
 }
 
-// Abilities carry three tags (docs/ability-tags.md): force (physical|energy),
-// range (self|party|melee|ranged), effects (one or two of damage|healing|status).
-// target: 'enemy' (one foe), 'enemies' (all foes), 'ally' (any living party member), 'self'
+// Every class has Active abilities and one Passive ability (docs/ability-tags.md).
+// Tags:
+//   force:   physical | energy
+//   range:   melee | ranged
+//   effects: one or two of damage | healing | status (active abilities only)
+//   target:  self | ally-single | ally-all | foe-single | foe-all
+// Passives never have ally-single; their foe-single always means the Boss.
 export const CLASSES = {
   wizard: {
     name: 'Wizard', hp: 75, atk: 18, def: 7, spd: 10,
     desc: 'Fragile caster: hits every foe at once and lays lingering curses.',
+    passive: { id: 'attune', name: 'Attunement', force: 'energy', range: 'melee', target: 'self',
+      desc: 'Curses you lay last 1 round longer.' },
     abilities: [
-      { id: 'bolt',  name: 'Arcane Bolt', force: 'energy', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 0, power: 1.1, desc: 'Reliable magic damage.' },
-      { id: 'nova',  name: 'Nova',        force: 'energy', range: 'ranged', effects: ['damage'], target: 'enemies', cd: 2, power: 0.7, desc: 'Blast every foe.' },
-      { id: 'curse', name: 'Curse',       force: 'energy', range: 'ranged', effects: ['damage', 'status'], target: 'enemy', cd: 3, dot: { power: 0.5, turns: 3 }, desc: 'Damage at the end of each of the next 3 rounds.' },
-      { id: 'ward',  name: 'Ward',        force: 'energy', range: 'party',  effects: ['status'], target: 'ally',    cd: 2, shield: 0.3, priority: true, desc: 'Shield an ally for 30% of their max HP. Acts first.' },
+      { id: 'bolt',  name: 'Arcane Bolt', force: 'energy', range: 'ranged', effects: ['damage'], target: 'foe-single', cd: 0, power: 1.1, desc: 'Reliable magic damage.' },
+      { id: 'nova',  name: 'Nova',        force: 'energy', range: 'ranged', effects: ['damage'], target: 'foe-all',    cd: 2, power: 0.7, desc: 'Blast every foe.' },
+      { id: 'curse', name: 'Curse',       force: 'energy', range: 'ranged', effects: ['damage', 'status'], target: 'foe-single', cd: 3, dot: { power: 0.5, turns: 3 }, desc: 'Damage at the end of each round for 3 rounds; Attunement adds 1.' },
+      { id: 'ward',  name: 'Ward',        force: 'energy', range: 'ranged', effects: ['status'], target: 'ally-single', cd: 2, shield: 0.3, priority: true, desc: 'Shield an ally for 30% of their max HP. Acts first.' },
     ],
   },
   ranger: {
     name: 'Ranger', hp: 90, atk: 16, def: 9, spd: 14,
     desc: 'Fast archer: quick shots, armour-piercing arrows, short cooldowns.',
+    passive: { id: 'keen', name: 'Keen Eye', force: 'physical', range: 'ranged', target: 'foe-single',
+      desc: 'Your attacks ignore 20% of the Boss\u2019s armour.' },
     abilities: [
-      { id: 'shot',   name: 'Shot',            force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 0, power: 1.0, desc: 'A solid arrow.' },
-      { id: 'quick',  name: 'Quick Shot',      force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 0, power: 0.75, priority: true, desc: 'Weaker, but always acts first.' },
-      { id: 'pierce', name: 'Piercing Arrow',  force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 1, power: 1.25, pierce: 0.8, desc: 'Ignores 80% of armour.' },
-      { id: 'volley', name: 'Volley',          force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemies', cd: 2, power: 0.55, desc: 'Arrows rain on every foe.' },
+      { id: 'shot',   name: 'Shot',            force: 'physical', range: 'ranged', effects: ['damage'], target: 'foe-single', cd: 0, power: 1.0, desc: 'A solid arrow.' },
+      { id: 'quick',  name: 'Quick Shot',      force: 'physical', range: 'ranged', effects: ['damage'], target: 'foe-single', cd: 0, power: 0.75, priority: true, desc: 'Weaker, but always acts first.' },
+      { id: 'pierce', name: 'Piercing Arrow',  force: 'physical', range: 'ranged', effects: ['damage'], target: 'foe-single', cd: 1, power: 1.25, pierce: 0.8, desc: 'Ignores 80% of armour.' },
+      { id: 'volley', name: 'Volley',          force: 'physical', range: 'ranged', effects: ['damage'], target: 'foe-all',    cd: 2, power: 0.55, desc: 'Arrows rain on every foe.' },
     ],
   },
   warrior: {
     name: 'Warrior', hp: 130, atk: 17, def: 15, spd: 7,
     desc: 'Slow and sturdy: protects the party and lands huge blows.',
+    passive: { id: 'bulwark', name: 'Bulwark', force: 'physical', range: 'ranged', target: 'ally-all',
+      desc: 'All allies take 10% less damage while you stand.' },
     abilities: [
-      { id: 'strike', name: 'Strike',         force: 'physical', range: 'melee',  effects: ['damage'], target: 'enemy', cd: 0, power: 1.0, desc: 'A steady swing.' },
-      { id: 'crush',  name: 'Crushing Blow',  force: 'physical', range: 'melee',  effects: ['damage'], target: 'enemy', cd: 3, power: 2.4, desc: 'Massive damage, long cooldown.' },
-      { id: 'taunt',  name: 'Taunt',          force: 'physical', range: 'ranged', effects: ['status'], target: 'self',  cd: 2, taunt: true, priority: true, desc: 'Foes must attack you this round; you take half damage.' },
-      { id: 'wall',   name: 'Shield Wall',    force: 'physical', range: 'party',  effects: ['status'], target: 'self',  cd: 3, guard: 0.65, priority: true, desc: 'The whole party takes 35% less damage this round.' },
+      { id: 'strike', name: 'Strike',         force: 'physical', range: 'melee',  effects: ['damage'], target: 'foe-single', cd: 0, power: 1.0, desc: 'A steady swing.' },
+      { id: 'crush',  name: 'Crushing Blow',  force: 'physical', range: 'melee',  effects: ['damage'], target: 'foe-single', cd: 3, power: 2.4, desc: 'Massive damage, long cooldown.' },
+      { id: 'taunt',  name: 'Taunt',          force: 'physical', range: 'ranged', effects: ['status'], target: 'self',       cd: 2, taunt: true, priority: true, desc: 'Foes must attack you this round; you take half damage.' },
+      { id: 'wall',   name: 'Shield Wall',    force: 'physical', range: 'ranged', effects: ['status'], target: 'ally-all',   cd: 3, guard: 0.65, priority: true, desc: 'The whole party takes 35% less damage this round.' },
     ],
   },
 };
+
+// Passive mechanics, kept pure so the rules are testable and easy to read.
+// Keen Eye: the ranger ignores an extra 20% armour against the Boss (enemy 0).
+export function attackPierce(clsId, foeIdx, base = 0) {
+  return foeIdx === 0 && CLASSES[clsId].passive.id === 'keen' ? Math.min(1, base + 0.2) : base;
+}
+
+// Bulwark: while a living warrior is in the party, allies take 10% less damage
+// (does not stack — one Bulwark is enough).
+export function partyDamageMult(st) {
+  const holds = st.members.some((m) => st.party[m].hp > 0 && CLASSES[st.chars[m].cls].passive.id === 'bulwark');
+  return holds ? 0.9 : 1;
+}
 
 // Enemy moves: power (damage multiplier), all (hits whole party), dot, drain (heal share), w (weight).
 export const BOSSES = [
@@ -277,9 +300,9 @@ function resolveRound(st, chosen, rng) {
       const c = st.chars[q.m], cls = CLASSES[c.cls], ab = q.ab, nm = c.name;
       P.cd[ab.id] = st.round + ab.cd + 1;
 
-      if (ab.target === 'enemy' || ab.target === 'enemies') {
+      if (ab.target === 'foe-single' || ab.target === 'foe-all') {
         let targets;
-        if (ab.target === 'enemies') targets = aliveEnemies();
+        if (ab.target === 'foe-all') targets = aliveEnemies();
         else {
           const t = st.enemies[q.target];
           targets = [t && t.hp > 0 ? t : aliveEnemies()[0]];
@@ -287,10 +310,13 @@ function resolveRound(st, chosen, rng) {
         for (const t of targets) {
           if (ab.dot) {
             const per = calc(cls.atk, ab.dot.power, c.type, t.type, t.def, 0.5);
-            t.dots.push({ dmg: per, turns: ab.dot.turns, src: nm });
+            // Attunement (wizard passive): curses last 1 round longer.
+            const turns = ab.dot.turns + (cls.passive.id === 'attune' ? 1 : 0);
+            t.dots.push({ dmg: per, turns, src: nm });
             L({ text: nm + ' casts ' + ab.name + ' on ' + t.name + ' (' + per + '/round).' + effText(c.type, t.type), kind: 'fx', target: 'e' + t.idx, fx: '☠' });
           } else {
-            const dmg = calc(cls.atk, ab.power, c.type, t.type, t.def, ab.pierce || 0);
+            // Keen Eye (ranger passive) adds pierce against the Boss only.
+            const dmg = calc(cls.atk, ab.power, c.type, t.type, t.def, attackPierce(c.cls, t.idx, ab.pierce || 0));
             L({ text: nm + ' uses ' + ab.name + ' on ' + t.name + ': ' + dmg + '.' + effText(c.type, t.type), kind: 'hit', target: 'e' + t.idx, amount: dmg });
             hurtEnemy(t, dmg);
           }
@@ -326,7 +352,7 @@ function resolveRound(st, chosen, rng) {
       for (const m of targets) {
         const c = st.chars[m], cls = CLASSES[c.cls];
         let dmg = calc(e.atk, mv.power, e.type, c.type, cls.def);
-        dmg = Math.max(1, Math.round(dmg * guard * (st.party[m].taunt ? 0.5 : 1)));
+        dmg = Math.max(1, Math.round(dmg * guard * (st.party[m].taunt ? 0.5 : 1) * partyDamageMult(st)));
         const r = hurtHero(m, dmg);
         dealt += r.dmg;
         L({ text: e.name + ' uses ' + mv.name + ' on ' + c.name + ': ' + r.dmg + (r.absorbed ? ' (' + r.absorbed + ' blocked)' : '') + '.' + effText(e.type, c.type),
@@ -362,9 +388,10 @@ function resolveRound(st, chosen, rng) {
     if (P.hp <= 0) { P.dots = []; continue; }
     for (const d of P.dots) {
       if (P.hp <= 0) break;
-      P.hp = Math.max(0, P.hp - d.dmg);
+      const dmg = Math.max(1, Math.round(d.dmg * partyDamageMult(st)));
+      P.hp = Math.max(0, P.hp - dmg);
       d.turns--;
-      L({ text: st.chars[m].name + ' takes ' + d.dmg + ' poison damage.', kind: 'hurt', target: m, amount: d.dmg });
+      L({ text: st.chars[m].name + ' takes ' + dmg + ' poison damage.', kind: 'hurt', target: m, amount: dmg });
       if (P.hp === 0) L({ text: st.chars[m].name + ' is knocked out!', kind: 'down', target: m });
     }
     P.dots = P.dots.filter((d) => d.turns > 0);

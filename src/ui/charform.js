@@ -19,12 +19,15 @@ export function removeFromRoster(id) {
 }
 
 export function classInfo(clsId) {
-  const c = CLASSES[clsId];
+  const c = CLASSES[clsId], p = c.passive;
   return h('div', { class: 'classinfo' },
     h('p', { class: 'small' }, c.desc),
     h('div', { class: 'statline small' }, 'HP ' + c.hp + ' · ATK ' + c.atk + ' · DEF ' + c.def + ' · SPD ' + c.spd),
+    h('div', { class: 'ablhead small' }, 'Active Abilities'),
     h('ul', { class: 'ablist' }, c.abilities.map((a) =>
-      h('li', {}, h('b', {}, a.name), a.cd ? h('span', { class: 'cd' }, ' cd ' + a.cd) : null, ' — ', a.desc))));
+      h('li', {}, h('b', {}, a.name), a.cd ? h('span', { class: 'cd' }, ' cd ' + a.cd) : null, ' — ', a.desc))),
+    h('div', { class: 'ablhead small' }, 'Passive Ability'),
+    h('ul', { class: 'ablist' }, h('li', {}, h('b', {}, p.name), ' — ', p.desc)));
 }
 
 // Character creator. `draft` ({ name, cls, type }) is mutated in place so it

@@ -44,15 +44,26 @@ npm run dev     # http://localhost:8000
 
 ## Ability tags (decided 2026-12-22)
 
-- Spec in `docs/ability-tags.md`. Every class ability carries three tag axes:
-  force (Physical / Energy), range (Self / Party / Melee / Ranged — exactly one),
-  effects (one or two of Damage / Healing / Status).
-- Trade-off: pure Damage/Healing is stronger; pure Status lasts longer; splitting
-  effects weakens each.
-- Settled: Ward = Status, Curse = Damage & Status, Taunt = Ranged Status,
-  Shield Wall = Party Status.
-- Wired into `src/game.js` as `force`, `range`, `effects` on each ability;
-  `test/tags.test.js` enforces valid tags. Keep tags when adding abilities.
+- Spec in `docs/ability-tags.md`. Each class has **Active Abilities** and one
+  **Passive Ability**.
+- Active ability tags: `force` (physical / energy), `range` (melee / ranged —
+  Self and Party are NOT range tags), `effects` (one or two of damage / healing /
+  status), `target` (self | ally-single | ally-all | foe-single | foe-all).
+- Passive tags: `force`, `range`, `target` only — no `effects`; target may be
+  self, ally-all, foe-single (always the Boss) or foe-all, **never ally-single**.
+- Settled: Ward = Status, Ally · Single, Ranged; Curse = Damage & Status;
+  Taunt = Ranged Status, Target Self; Shield Wall = Ranged Status, Ally · All;
+  Nova / Volley = Foe · All.
+- Passives: Wizard **Attunement** (energy/melee/self — curses last +1 round),
+  Ranger **Keen Eye** (physical/ranged/foe-single — +20% armour pierce vs Boss
+  only), Warrior **Bulwark** (physical/ranged/ally-all — party takes 10% less
+  damage while the warrior stands; does not stack).
+- Wired into `src/game.js` as `force`, `range`, `effects`, `target` on each
+  active ability and `passive: {id,name,force,range,target,desc}` per class;
+  `test/tags.test.js` and `test/passives.test.js` enforce tags and mechanics.
+  `attackPierce()` / `partyDamageMult()` are exported pure helpers.
+- UI: class picker lists Active and Passive abilities; battle buttons are
+  "ACTIVE ABILITIES" only. Passives are not shown in the battle panel yet.
 
 ## Boss-defeat handover (decided 2026-12-22)
 

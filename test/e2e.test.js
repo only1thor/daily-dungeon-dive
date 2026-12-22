@@ -85,7 +85,7 @@ function botMove(st, pk) {
   const ready = cls.abilities.filter((a) => abilityReady(st, pk, a));
   const pref = { wizard: ['curse', 'nova', 'bolt'], ranger: ['pierce', 'shot'], warrior: ['wall', 'crush', 'strike'] }[c.cls];
   const ab = pref.map((id) => ready.find((a) => a.id === id)).find(Boolean) || ready[0];
-  return { t: 'act', fight: st.fight, round: st.round, ability: ab.id, target: ab.target === 'ally' ? pk : target.idx };
+  return { t: 'act', fight: st.fight, round: st.round, ability: ab.id, target: ab.target === 'ally-single' ? pk : target.idx };
 }
 
 let turns = 0;

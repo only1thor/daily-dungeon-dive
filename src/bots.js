@@ -19,5 +19,5 @@ export function botAction(st, pk, smart = true) {
     if (ab.id === 'volley' && alive.length < 2) ab = ready.find((a) => a.id === 'shot');
     if (ab.id === 'nova' && alive.length < 2) ab = ready.find((a) => a.id === 'bolt');
   }
-  return { ability: ab.id, target: ab.target === 'ally' ? pk : ab.target === 'enemy' ? target.idx : null };
+  return { ability: ab.id, target: ab.target === 'ally-single' ? pk : ab.target === 'foe-single' ? target.idx : null };
 }

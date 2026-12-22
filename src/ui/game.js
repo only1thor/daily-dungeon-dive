@@ -155,8 +155,8 @@ function battle(app, s, st) {
   const click = (key) => {
     if (busy) return;
     const ab = ui.pending;
-    if (ab && ab.target === 'enemy' && key[0] === 'e' && foes[+key.slice(1)].hp > 0) return submit(ab, +key.slice(1));
-    if (ab && ab.target === 'ally' && key[0] !== 'e' && st.party[key].hp > 0) return submit(ab, key);
+    if (ab && ab.target === 'foe-single' && key[0] === 'e' && foes[+key.slice(1)].hp > 0) return submit(ab, +key.slice(1));
+    if (ab && ab.target === 'ally-single' && key[0] !== 'e' && st.party[key].hp > 0) return submit(ab, key);
     ui.sel = key;
     app.render();
   };
@@ -175,7 +175,7 @@ function battle(app, s, st) {
   }
   foes.forEach((e, i) => {
     const key = 'e' + i;
-    const targetable = ui.pending && ui.pending.target === 'enemy' && e.hp > 0;
+    const targetable = ui.pending && ui.pending.target === 'foe-single' && e.hp > 0;
     sky.append(h('div', {
       class: 'foe pos' + i + (foes.length === 1 ? ' solo' : '') + (e.hp <= 0 ? ' dead' : '') + (ui.sel === key ? ' sel' : '') + (targetable ? ' targetable' : ''),
       id: 'u-' + key, onclick: () => click(key),
@@ -209,7 +209,7 @@ function battle(app, s, st) {
   for (const [pk, x, y, scale] of layout) {
     if (!pk) continue;
     const c = st.chars[pk], P = st.party[pk];
-    const targetable = ui.pending && ui.pending.target === 'ally' && P.hp > 0;
+    const targetable = ui.pending && ui.pending.target === 'ally-single' && P.hp > 0;
     const done = !busy && st.phase === 'battle' && P.hp > 0 && !st.waiting.includes(pk);
     field.append(h('div', {
       class: 'hero ' + (pk === me ? 'you' : 'other') + (P.hp <= 0 ? ' dead' : '') + (ui.sel === pk ? ' sel' : '') + (targetable ? ' targetable' : ''),
@@ -267,18 +267,18 @@ function battle(app, s, st) {
         app.demo && !app.demo.auto && st.waiting.length ? btn('Play as ' + st.chars[st.waiting[0]].name, () => app.demo.playAs(st.waiting[0]), 'small primary') : null);
     } else if (ui.pending) {
       add(right, h('div', { class: 'h' }, ui.pending.name.toUpperCase()),
-        h('div', { class: 'lock' }, ui.pending.target === 'ally' ? 'Tap an ally (or yourself) to protect.' : 'Tap an enemy to target.'),
+        h('div', { class: 'lock' }, ui.pending.target === 'ally-single' ? 'Tap an ally (or yourself) to protect.' : 'Tap an enemy to target.'),
         btn('Cancel', () => { ui.pending = null; app.render(); }, 'small'));
     } else {
-      add(right, h('div', { class: 'h' }, 'ACTIONS'), cls.abilities.map((ab) => {
+      add(right, h('div', { class: 'h' }, 'ACTIVE ABILITIES'), cls.abilities.map((ab) => {
         const ready = abilityReady(st, me, ab);
         return h('button', {
           class: 'act' + (ready ? '' : ' off'),
           onclick: () => {
             if (!ready) return;
             const alive = st.enemies.filter((e) => e.hp > 0);
-            if (ab.target === 'enemy' && alive.length === 1) return submit(ab, alive[0].idx);
-            if (ab.target === 'enemy' || ab.target === 'ally') { ui.pending = ab; app.render(); return; }
+            if (ab.target === 'foe-single' && alive.length === 1) return submit(ab, alive[0].idx);
+            if (ab.target === 'foe-single' || ab.target === 'ally-single') { ui.pending = ab; app.render(); return; }
             submit(ab, null);
           },
         }, h('span', { class: 'an' }, ab.name), h('span', { class: 'acd' }, ready ? '' : cooldownLeft(st, me, ab) + 'r'), h('span', { class: 'ad' }, ab.desc));
