@@ -127,7 +127,8 @@ npm run dev     # http://localhost:8000
   the battle-log button).
 - **Turn order window** (decided 2026-12-22): a top-bar button ⏱ (`.orderbtn`,
   `aria-label="Turn order"`) sits next to the battle log button and opens an overlay
-  (`.overlay` > `.orderpanel`, same head/✕ pattern, `.order` rows `.orow.hero`/`.foe`)
+  (`.overlay` > `.orderpanel`, same head/✕ pattern, `.order` rows `.orow.side-hero` /
+  `.side-foe`, `.is-you` for your own hero)
   listing the current round's combatants first-to-last, top-to-bottom: number, type
   icon, name, `acts first` tag on a priority ability, SPD. Open flags are separate
   (`battleUi[id].log` / `.order`); opening one closes the other.
@@ -137,6 +138,13 @@ npm run dev     # http://localhost:8000
   excluded. A hero who has not picked yet is listed at plain speed; a chosen ability
   on cooldown falls back to the class's first ability (no priority).
   `test/turnorder.test.js` guards the ordering and that the round log matches it.
+- **CSS class collision pitfall (came back from the phone 2026-12-22):** the battle
+  sprite rules `.hero { position: absolute }` and `.foe { position: absolute }` are
+  global, not scoped to `.field`. Naming the turn-order rows `hero`/`foe` ripped every
+  row out of the panel and stacked them in the screen's bottom-left corner. Never reuse
+  `hero`/`foe`/`dmg` outside the battle field; rows use `side-hero`/`side-foe`. The
+  jsdom smoke harness checks that no element in `.orderpanel` wears a class that
+  `public/style.css` pins to `position: absolute` (layout-blind tests miss this).
 
 ## Tests
 

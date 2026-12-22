@@ -222,9 +222,11 @@ details > summary { cursor: pointer; color: #8cf; padding: 6px 0; }
 .order .orow:last-child { border-bottom: 0; }
 .order .onum { flex: none; width: 20px; color: #ffd84a; font-weight: bold; }
 .order .oname { flex: 1; color: #dde; }
-.order .orow.hero .oname { color: #9fe; }
-.order .orow.foe .oname { color: #ffb0b0; }
-.order .orow.you .oname { font-weight: bold; }
+/* Turn-order rows must NOT carry the bare `hero`/`foe` classes: those are the battle
+   sprites' position:absolute rules and would rip the rows out of this window. */
+.order .orow.side-hero .oname { color: #9fe; }
+.order .orow.side-foe .oname { color: #ffb0b0; }
+.order .orow.is-you .oname { font-weight: bold; }
 .order .oprio { margin-left: 6px; font-size: 10px; font-style: normal; color: #ffd84a; }
 .order .ospd { flex: none; font-size: 11px; color: #99a; }
 

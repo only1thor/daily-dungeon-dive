@@ -325,7 +325,7 @@ function battle(app, s, st) {
           const foe = q.who === 'e';
           const ent = foe ? st.enemies[q.i] : st.chars[q.m];
           const base = foe ? ent.spd : CLASSES[ent.cls].spd;
-          return h('li', { class: 'orow ' + (foe ? 'foe' : 'hero') + (!foe && q.m === me ? ' you' : '') },
+          return h('li', { class: 'orow ' + (foe ? 'side-foe' : 'side-hero') + (!foe && q.m === me ? ' is-you' : '') },
             h('span', { class: 'onum' }, String(i + 1)),
             h('span', { class: 'oname' },
               h('span', { style: { color: TYPES[ent.type].color } }, TYPES[ent.type].icon), ' ', ent.name,
