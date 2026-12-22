@@ -29,36 +29,38 @@ export function typeMult(attacker, defender) {
   return 1;
 }
 
+// Abilities carry three tags (docs/ability-tags.md): force (physical|energy),
+// range (self|party|melee|ranged), effects (one or two of damage|healing|status).
 // target: 'enemy' (one foe), 'enemies' (all foes), 'ally' (any living party member), 'self'
 export const CLASSES = {
   wizard: {
     name: 'Wizard', hp: 75, atk: 18, def: 7, spd: 10,
     desc: 'Fragile caster: hits every foe at once and lays lingering curses.',
     abilities: [
-      { id: 'bolt',  name: 'Arcane Bolt', target: 'enemy',   cd: 0, power: 1.1, desc: 'Reliable magic damage.' },
-      { id: 'nova',  name: 'Nova',        target: 'enemies', cd: 2, power: 0.7, desc: 'Blast every foe.' },
-      { id: 'curse', name: 'Curse',       target: 'enemy',   cd: 3, dot: { power: 0.5, turns: 3 }, desc: 'Damage at the end of each of the next 3 rounds.' },
-      { id: 'ward',  name: 'Ward',        target: 'ally',    cd: 2, shield: 0.3, priority: true, desc: 'Shield an ally for 30% of their max HP. Acts first.' },
+      { id: 'bolt',  name: 'Arcane Bolt', force: 'energy', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 0, power: 1.1, desc: 'Reliable magic damage.' },
+      { id: 'nova',  name: 'Nova',        force: 'energy', range: 'ranged', effects: ['damage'], target: 'enemies', cd: 2, power: 0.7, desc: 'Blast every foe.' },
+      { id: 'curse', name: 'Curse',       force: 'energy', range: 'ranged', effects: ['damage', 'status'], target: 'enemy', cd: 3, dot: { power: 0.5, turns: 3 }, desc: 'Damage at the end of each of the next 3 rounds.' },
+      { id: 'ward',  name: 'Ward',        force: 'energy', range: 'party',  effects: ['status'], target: 'ally',    cd: 2, shield: 0.3, priority: true, desc: 'Shield an ally for 30% of their max HP. Acts first.' },
     ],
   },
   ranger: {
     name: 'Ranger', hp: 90, atk: 16, def: 9, spd: 14,
     desc: 'Fast archer: quick shots, armour-piercing arrows, short cooldowns.',
     abilities: [
-      { id: 'shot',   name: 'Shot',            target: 'enemy',   cd: 0, power: 1.0, desc: 'A solid arrow.' },
-      { id: 'quick',  name: 'Quick Shot',      target: 'enemy',   cd: 0, power: 0.75, priority: true, desc: 'Weaker, but always acts first.' },
-      { id: 'pierce', name: 'Piercing Arrow',  target: 'enemy',   cd: 1, power: 1.25, pierce: 0.8, desc: 'Ignores 80% of armour.' },
-      { id: 'volley', name: 'Volley',          target: 'enemies', cd: 2, power: 0.55, desc: 'Arrows rain on every foe.' },
+      { id: 'shot',   name: 'Shot',            force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 0, power: 1.0, desc: 'A solid arrow.' },
+      { id: 'quick',  name: 'Quick Shot',      force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 0, power: 0.75, priority: true, desc: 'Weaker, but always acts first.' },
+      { id: 'pierce', name: 'Piercing Arrow',  force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemy',   cd: 1, power: 1.25, pierce: 0.8, desc: 'Ignores 80% of armour.' },
+      { id: 'volley', name: 'Volley',          force: 'physical', range: 'ranged', effects: ['damage'], target: 'enemies', cd: 2, power: 0.55, desc: 'Arrows rain on every foe.' },
     ],
   },
   warrior: {
     name: 'Warrior', hp: 130, atk: 17, def: 15, spd: 7,
     desc: 'Slow and sturdy: protects the party and lands huge blows.',
     abilities: [
-      { id: 'strike', name: 'Strike',         target: 'enemy', cd: 0, power: 1.0, desc: 'A steady swing.' },
-      { id: 'crush',  name: 'Crushing Blow',  target: 'enemy', cd: 3, power: 2.4, desc: 'Massive damage, long cooldown.' },
-      { id: 'taunt',  name: 'Taunt',          target: 'self',  cd: 2, taunt: true, priority: true, desc: 'Foes must attack you this round; you take half damage.' },
-      { id: 'wall',   name: 'Shield Wall',    target: 'self',  cd: 3, guard: 0.65, priority: true, desc: 'The whole party takes 35% less damage this round.' },
+      { id: 'strike', name: 'Strike',         force: 'physical', range: 'melee',  effects: ['damage'], target: 'enemy', cd: 0, power: 1.0, desc: 'A steady swing.' },
+      { id: 'crush',  name: 'Crushing Blow',  force: 'physical', range: 'melee',  effects: ['damage'], target: 'enemy', cd: 3, power: 2.4, desc: 'Massive damage, long cooldown.' },
+      { id: 'taunt',  name: 'Taunt',          force: 'physical', range: 'ranged', effects: ['status'], target: 'self',  cd: 2, taunt: true, priority: true, desc: 'Foes must attack you this round; you take half damage.' },
+      { id: 'wall',   name: 'Shield Wall',    force: 'physical', range: 'party',  effects: ['status'], target: 'self',  cd: 3, guard: 0.65, priority: true, desc: 'The whole party takes 35% less damage this round.' },
     ],
   },
 };

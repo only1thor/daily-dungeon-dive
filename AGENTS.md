@@ -44,10 +44,15 @@ npm run dev     # http://localhost:8000
 
 ## Ability tags (decided 2026-12-22)
 
-- Spec in `docs/ability-tags.md`. Every class ability carries three orthogonal tags:
-  force (Physical / Energy), range (Melee / Ranged), effect (Damage / Healing / Status).
-- Later mechanics and systems interact with these tags, so keep all three axes when
-  adding abilities. Not yet wired into `src/game.js` (no tag fields in `CLASSES` yet).
+- Spec in `docs/ability-tags.md`. Every class ability carries three tag axes:
+  force (Physical / Energy), range (Self / Party / Melee / Ranged — exactly one),
+  effects (one or two of Damage / Healing / Status).
+- Trade-off: pure Damage/Healing is stronger; pure Status lasts longer; splitting
+  effects weakens each.
+- Settled: Ward = Status, Curse = Damage & Status, Taunt = Ranged Status,
+  Shield Wall = Party Status.
+- Wired into `src/game.js` as `force`, `range`, `effects` on each ability;
+  `test/tags.test.js` enforces valid tags. Keep tags when adding abilities.
 
 ## Tests
 
