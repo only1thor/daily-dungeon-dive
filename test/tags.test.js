@@ -67,6 +67,6 @@ assert.deepEqual(
   ['physical', 'ranged', 'foe-single']);
 assert.deepEqual(
   [CLASSES.warrior.passive.force, CLASSES.warrior.passive.range, CLASSES.warrior.passive.target],
-  ['physical', 'ranged', 'ally-all']);
+  ['physical', 'melee', 'ally-all']);
 
 console.log(`ability tags: ok (${actives} active, ${passives} passive)`);

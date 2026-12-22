@@ -64,7 +64,7 @@ export const CLASSES = {
   warrior: {
     name: 'Warrior', hp: 130, atk: 17, def: 15, spd: 7, skl: 12,
     desc: 'Slow and sturdy: protects the party and lands huge blows.',
-    passive: { id: 'bulwark', name: 'Bulwark', force: 'physical', range: 'ranged', target: 'ally-all',
+    passive: { id: 'bulwark', name: 'Bulwark', force: 'physical', range: 'melee', target: 'ally-all',
       desc: 'All allies take 10% less damage while you stand.' },
     abilities: [
       { id: 'strike', name: 'Strike',         force: 'physical', range: 'melee',  effects: ['damage'], target: 'foe-single', cd: 0, power: 1.0, desc: 'A steady swing.' },

@@ -56,8 +56,9 @@ npm run dev     # http://localhost:8000
   Nova / Volley = Foe · All.
 - Passives: Wizard **Attunement** (energy/melee/self — curses last +1 round),
   Ranger **Keen Eye** (physical/ranged/foe-single — +20% armour pierce vs Boss
-  only), Warrior **Bulwark** (physical/ranged/ally-all — party takes 10% less
-  damage while the warrior stands; does not stack).
+  only), Warrior **Bulwark** (physical/melee/ally-all — party takes 10% less
+  damage while the warrior stands; does not stack). On passives, Range says how
+  the effect is achieved (Bulwark = the warrior blocking attacks in close range).
 - Wired into `src/game.js` as `force`, `range`, `effects`, `target` on each
   active ability and `passive: {id,name,force,range,target,desc}` per class;
   `test/tags.test.js` and `test/passives.test.js` enforce tags and mechanics.

@@ -47,6 +47,10 @@ Passives use the same force and range tags, and a restricted Target set:
   confusion as Single Ally).
 - **Single Ally is never allowed on a passive** — it would need a target choice.
 
+On passives, **Range** also says how the effect is achieved: a warrior moving and
+blocking attacks in close range has a Melee passive, an archer picking the Boss's
+armour apart from afar has a Ranged one.
+
 Passives in `src/game.js` are `CLASSES[*].passive` with `id`, `name`, `force`,
 `range`, `target`, `desc`; `test/tags.test.js` enforces the rules above.
 
@@ -99,7 +103,7 @@ Volley hit All Foes. Ward and Shield Wall are Ranged now that Party is gone.
 | --- | --- | --- | --- | --- | --- |
 | Wizard | Attunement | Energy | Melee | Self | Curses you lay last 1 round longer (Curse ticks 4 rounds). |
 | Ranger | Keen Eye | Physical | Ranged | Foe · Single (Boss) | Your attacks ignore 20% of the Boss's armour. |
-| Warrior | Bulwark | Physical | Ranged | Ally · All | All allies take 10% less damage while you stand. |
+| Warrior | Bulwark | Physical | Melee | Ally · All | All allies take 10% less damage while you stand. |
 
 Passive mechanics live in `src/game.js` as pure helpers (`attackPierce`,
 `partyDamageMult`; the Attunement bonus is applied where curses are laid) so
