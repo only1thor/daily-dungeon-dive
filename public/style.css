@@ -200,10 +200,21 @@ details > summary { cursor: pointer; color: #8cf; padding: 6px 0; }
 
 .lock { color: #cde; font-size: 12px; line-height: 1.5; }
 .moves { margin: 4px 0 0; padding-left: 16px; }
-.msg { flex: none; border-top: 1px solid #fff4; margin-top: 5px; padding-top: 4px; max-height: 4.6em; overflow-y: auto; font-size: 11px; }
+.msg { flex: none; border-top: 1px solid #fff4; margin-top: 5px; padding-top: 4px; font-size: 11px; }
 .log .ll { font-size: 11px; color: #dde; }
 .log .ll.hurt { color: #ffb0b0; } .log .ll.win { color: #ffd84a; font-weight: bold; }
 .log .ll.down { color: #ff7070; } .log .ll.buff, .log .ll.heal { color: #9fe; }
+
+/* battle log overlay, opened from the top bar */
+.logbtn { font-size: 18px; padding: 0 4px; line-height: 1; }
+.overlay { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  padding: 12px; background: #000b; }
+.logpanel { width: 100%; max-width: 480px; max-height: 82%; display: flex; flex-direction: column;
+  background: #17142d; border: 2px solid #4a4380; border-radius: 8px; box-shadow: 0 8px 24px #000a; }
+.loghead { flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; border-bottom: 2px solid #2b2650; color: #ffd84a; font-size: 13px; letter-spacing: 1px; }
+.logclose { color: #fff; font-size: 20px; padding: 2px 8px; line-height: 1; }
+.logpanel .log { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px 12px; }
 
 .dmg { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); font-weight: bold; font-size: 20px; color: #fff;
   text-shadow: 2px 2px 0 #000; pointer-events: none; animation: up 1.1s forwards; z-index: 3; }

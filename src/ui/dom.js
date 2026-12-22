@@ -26,12 +26,13 @@ export function add(el, ...kids) {
   return el;
 }
 
-export function topbar(app, title, back) {
+export function topbar(app, title, back, extra) {
   const dot = h('span', { class: 'relay-dot', title: 'Relay connections' });
   updateDot(dot, app.relayStatus);
   return h('div', { class: 'topbar' },
     back ? h('button', { class: 'back', onclick: () => app.go(typeof back === 'string' ? back : '/home') }, '‹') : h('span', { class: 'back-spacer' }),
     h('div', { class: 'title' }, title),
+    ...(extra || []),
     dot);
 }
 

@@ -111,6 +111,21 @@ npm run dev     # http://localhost:8000
   panel. `test/skill.test.js` covers the stat, scaling, non-effect on damage,
   and the healing path.
 
+## Battle layout & log overlay (decided 2026-12-22)
+
+- Battle screen order is **topbar → sky → field → turns → panel**: the round/character
+  banner (`.turns`) sits directly above the skill/attack selector (`.panel`), not
+  between sky and field.
+- The battle log is **no longer inline in the panel**; `.msg` in the panel only carries
+  outcome messages (victory/defeat/retry/"Your move!"), and is omitted when empty.
+- A top-bar button (📜, `.logbtn`, `aria-label="Battle log"`) opens a battle log
+  **overlay** (`.overlay` > `.logpanel` > `.loghead` + `.log`); the overlay shows the
+  same `screenLines(view, st)` lines as before, plus an ✕ (`.logclose`) to dismiss.
+  Open state is `battleUi[id].log`, preserved across re-renders. Empty log shows
+  "Nothing has happened yet."
+- `topbar(app, title, back, extra)` takes an optional array of extra nodes (used for
+  the battle-log button).
+
 ## Tests
 
 `test/invite.test.js` covers link round-trip, re-open no-op, relay list, old link

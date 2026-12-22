@@ -128,7 +128,7 @@ function battle(app, s, st) {
   const me = app.identity.pk;
   const isMember = st.members.includes(me);
   const ui = (battleUi[s.id] ||= { sel: isMember ? me : st.members[0], pending: null, seen: -1, played: null, fight: -1,
-    view: { ...FIRST_VIEW }, timer: 0 });
+    view: { ...FIRST_VIEW }, timer: 0, log: false });
   if (ui.fight !== st.fight) { ui.pending = null; ui.fight = st.fight; }
 
   // The screen lags the state just after a boss falls: it holds the fallen boss
@@ -299,11 +299,24 @@ function battle(app, s, st) {
     add(msg, h('b', { class: 'good' }, 'Your move! '), h('a', { href: '#', onclick: (e) => { e.preventDefault(); ui.sel = me; app.render(); } }, 'Open your actions'));
   }
   const lines = screenLines(view, st);
-  add(msg, h('div', { class: 'log' }, lines.map((l) => h('div', { class: 'll ' + (l.kind || '') }, l.text))));
-  panel.append(msg);
+  if (msg.childNodes.length) panel.append(msg);
+
+  const closeLog = () => { ui.log = false; app.render(); };
+  const logBtn = h('button', {
+    class: 'back logbtn', title: 'Battle log', 'aria-label': 'Battle log',
+    onclick: () => { ui.log = true; app.render(); },
+  }, '📜');
+  const overlay = ui.log ? h('div', { class: 'overlay' },
+    h('div', { class: 'logpanel', role: 'dialog', 'aria-label': 'Battle log' },
+      h('div', { class: 'loghead' },
+        h('b', {}, 'BATTLE LOG'),
+        h('button', { class: 'icon-btn logclose', title: 'Close', 'aria-label': 'Close battle log', onclick: closeLog }, '✕')),
+      h('div', { class: 'log' }, lines.length
+        ? lines.map((l) => h('div', { class: 'll ' + (l.kind || '') }, l.text))
+        : h('div', { class: 'small muted' }, 'Nothing has happened yet.')))) : null;
 
   const root = h('div', { class: 'battle' + (stage === 'intro' ? ' intro' : ''), style: { '--k': String(spriteScale) } },
-    topbar(app, s.name, true), sky, status, field, panel);
+    topbar(app, s.name, true, [logBtn]), sky, field, status, panel, overlay);
   fitSprites(root, sky, field);
 
   // Play hit numbers once per resolved round, on the sprites they belong to: after a
