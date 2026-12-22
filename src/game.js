@@ -172,6 +172,25 @@ export function cooldownLeft(st, pk, ab) {
   return Math.max(0, (st.party[pk].cd[ab.id] || 0) - st.round);
 }
 
+// The turn order for a round: priority abilities act first, then everyone by speed
+// (ties broken by key, heroes and foes alike). resolveRound uses this, and the battle
+// screen's turn-order window shows the same list. `chosen` defaults to the actions
+// picked so far; a hero who has not picked yet is listed at their plain speed.
+export function turnQueue(st, chosen = st.chosen || {}) {
+  const queue = [];
+  for (const m of st.members) {
+    if (st.party[m].hp <= 0) continue;
+    const c = st.chars[m], cls = CLASSES[c.cls];
+    const pick = chosen[m];
+    let ab = pick ? cls.abilities.find((a) => a.id === pick.ability) : null;
+    if (pick && (!ab || !abilityReady(st, m, ab))) ab = cls.abilities[0];
+    queue.push({ who: 'p', m, ab, target: pick ? pick.target : null,
+      spd: cls.spd + (ab && ab.priority ? 100 : 0), key: 'p' + m });
+  }
+  st.enemies.forEach((e, i) => { if (e.hp > 0) queue.push({ who: 'e', i, spd: e.spd, key: 'e' + i }); });
+  return queue.sort((a, b) => b.spd - a.spd || (a.key < b.key ? -1 : 1));
+}
+
 const order = (a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 export function simulate(session, events) {
@@ -306,15 +325,7 @@ function resolveRound(st, chosen, rng) {
   };
 
   // Build the turn order: priority abilities first, then by speed.
-  const queue = [];
-  for (const m of Object.keys(chosen)) {
-    const c = st.chars[m], cls = CLASSES[c.cls];
-    let ab = cls.abilities.find((a) => a.id === chosen[m].ability);
-    if (!ab || !abilityReady(st, m, ab)) ab = cls.abilities[0];
-    queue.push({ who: 'p', m, ab, target: chosen[m].target, spd: cls.spd + (ab.priority ? 100 : 0), key: 'p' + m });
-  }
-  st.enemies.forEach((e, i) => { if (e.hp > 0) queue.push({ who: 'e', i, spd: e.spd, key: 'e' + i }); });
-  queue.sort((a, b) => b.spd - a.spd || (a.key < b.key ? -1 : 1));
+  const queue = turnQueue(st, chosen);
 
   for (const q of queue) {
     if (!aliveEnemies().length || !living().length) break;

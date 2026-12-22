@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { h, add, topbar, btn, copyText, typeBadge, hpbar } from './dom.js';
 import { charForm, validDraft, roster, addToRoster } from './charform.js';
-import { BOSSES, CLASSES, TYPES, typeMult, abilityReady, cooldownLeft } from '../game.js';
+import { BOSSES, CLASSES, TYPES, typeMult, abilityReady, cooldownLeft, turnQueue } from '../game.js';
 import { reconcile, FIRST_VIEW, screenLines, roundKey, LOG_START_MS, LOG_STEP_MS } from '../flow.js';
 import { heroCanvas, enemyCanvas } from '../sprites.js';
 import { short } from '../util.js';
@@ -128,7 +128,7 @@ function battle(app, s, st) {
   const me = app.identity.pk;
   const isMember = st.members.includes(me);
   const ui = (battleUi[s.id] ||= { sel: isMember ? me : st.members[0], pending: null, seen: -1, played: null, fight: -1,
-    view: { ...FIRST_VIEW }, timer: 0, log: false });
+    view: { ...FIRST_VIEW }, timer: 0, log: false, order: false });
   if (ui.fight !== st.fight) { ui.pending = null; ui.fight = st.fight; }
 
   // The screen lags the state just after a boss falls: it holds the fallen boss
@@ -302,10 +302,38 @@ function battle(app, s, st) {
   if (msg.childNodes.length) panel.append(msg);
 
   const closeLog = () => { ui.log = false; app.render(); };
+  const closeOrder = () => { ui.order = false; app.render(); };
   const logBtn = h('button', {
     class: 'back logbtn', title: 'Battle log', 'aria-label': 'Battle log',
-    onclick: () => { ui.log = true; app.render(); },
+    onclick: () => { ui.log = true; ui.order = false; app.render(); },
   }, '📜');
+  const orderBtn = h('button', {
+    class: 'back orderbtn', title: 'Turn order', 'aria-label': 'Turn order',
+    onclick: () => { ui.order = true; ui.log = false; app.render(); },
+  }, '⏱');
+
+  // The order the round will be fought in: priority abilities first, then by speed.
+  // Same helper resolveRound uses, so the window cannot disagree with the fight.
+  const queue = turnQueue(st);
+  const orderOverlay = ui.order ? h('div', { class: 'overlay' },
+    h('div', { class: 'logpanel orderpanel', role: 'dialog', 'aria-label': 'Turn order' },
+      h('div', { class: 'loghead' },
+        h('b', {}, 'TURN ORDER'),
+        h('button', { class: 'icon-btn logclose', title: 'Close', 'aria-label': 'Close turn order', onclick: closeOrder }, '✕')),
+      h('ol', { class: 'order' }, queue.length
+        ? queue.map((q, i) => {
+          const foe = q.who === 'e';
+          const ent = foe ? st.enemies[q.i] : st.chars[q.m];
+          const base = foe ? ent.spd : CLASSES[ent.cls].spd;
+          return h('li', { class: 'orow ' + (foe ? 'foe' : 'hero') + (!foe && q.m === me ? ' you' : '') },
+            h('span', { class: 'onum' }, String(i + 1)),
+            h('span', { class: 'oname' },
+              h('span', { style: { color: TYPES[ent.type].color } }, TYPES[ent.type].icon), ' ', ent.name,
+              q.ab && q.ab.priority ? h('i', { class: 'oprio' }, 'acts first') : null),
+            h('span', { class: 'ospd' }, 'SPD ' + base));
+        })
+        : h('li', { class: 'small muted' }, 'Nobody can act right now.')))) : null;
+
   const overlay = ui.log ? h('div', { class: 'overlay' },
     h('div', { class: 'logpanel', role: 'dialog', 'aria-label': 'Battle log' },
       h('div', { class: 'loghead' },
@@ -313,10 +341,10 @@ function battle(app, s, st) {
         h('button', { class: 'icon-btn logclose', title: 'Close', 'aria-label': 'Close battle log', onclick: closeLog }, '✕')),
       h('div', { class: 'log' }, lines.length
         ? lines.map((l) => h('div', { class: 'll ' + (l.kind || '') }, l.text))
-        : h('div', { class: 'small muted' }, 'Nothing has happened yet.')))) : null;
+        : h('div', { class: 'small muted' }, 'Nothing has happened yet.')))) : orderOverlay;
 
   const root = h('div', { class: 'battle' + (stage === 'intro' ? ' intro' : ''), style: { '--k': String(spriteScale) } },
-    topbar(app, s.name, true, [logBtn]), sky, field, status, panel, overlay);
+    topbar(app, s.name, true, [orderBtn, logBtn]), sky, field, status, panel, overlay);
   fitSprites(root, sky, field);
 
   // Play hit numbers once per resolved round, on the sprites they belong to: after a

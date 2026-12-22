@@ -125,6 +125,18 @@ npm run dev     # http://localhost:8000
   "Nothing has happened yet."
 - `topbar(app, title, back, extra)` takes an optional array of extra nodes (used for
   the battle-log button).
+- **Turn order window** (decided 2026-12-22): a top-bar button ⏱ (`.orderbtn`,
+  `aria-label="Turn order"`) sits next to the battle log button and opens an overlay
+  (`.overlay` > `.orderpanel`, same head/✕ pattern, `.order` rows `.orow.hero`/`.foe`)
+  listing the current round's combatants first-to-last, top-to-bottom: number, type
+  icon, name, `acts first` tag on a priority ability, SPD. Open flags are separate
+  (`battleUi[id].log` / `.order`); opening one closes the other.
+- The order comes from `turnQueue(st, chosen = st.chosen)` in `src/game.js` — the
+  exact helper `resolveRound` uses: priority abilities first (speed + 100), then
+  speed descending, ties by key (`e0` before `p<pk>`). Dead heroes and dead foes are
+  excluded. A hero who has not picked yet is listed at plain speed; a chosen ability
+  on cooldown falls back to the class's first ability (no priority).
+  `test/turnorder.test.js` guards the ordering and that the round log matches it.
 
 ## Tests
 
@@ -132,4 +144,6 @@ npm run dev     # http://localhost:8000
 timestamp and bad payloads. `test/flow.test.js` covers the boss-defeat handover
 (nothing acts after the boss falls, tagging, aftermath → intro → battle staging).
 `test/skill.test.js` covers the Skl stat and status/healing potency scaling.
+`test/turnorder.test.js` covers `turnQueue()`: priority first, speed order, ties,
+dead combatants skipped, and that a resolved round's log follows it.
 `test/e2e.test.js` writes screenshot seeds to `test/out/`.
