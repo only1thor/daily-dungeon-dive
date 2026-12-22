@@ -56,7 +56,8 @@ Each class also has a **Skill (Skl)** stat. Skl governs the potency of **Status*
 and **Healing** effects only — never their duration, and never damage (Atk
 governs damage). It scales potency directly, the same way Atk scales damage,
 with Skl 10 as the ×1.0 baseline: a Status or Healing ability's power grows
-linearly with the caster's Skl.
+linearly with the caster's Skl. Skl applies to **Active abilities only**; it
+never raises or changes Passive abilities.
 
 ## Trade-offs
 

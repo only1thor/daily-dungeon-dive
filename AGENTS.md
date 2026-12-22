@@ -97,6 +97,8 @@ npm run dev     # http://localhost:8000
   and never damage (Atk governs damage, including Curse's damage-over-time).
   It scales potency directly like Atk scales damage: `skillMult(skl) = skl / 10`
   (`SKL_BASE = 10`).
+- **Active abilities only**: Skl never affects Passive abilities (Attunement,
+  Keen Eye, Bulwark are fixed, and `test/skill.test.js` guards that).
 - Pure helpers in `src/game.js`: `skillMult`, `effectPotency` (fraction powers,
   e.g. Ward's shield), `damageTakenMult` (status damage reduction — Shield Wall,
   Taunt — capped at 90%), `healAmount` (healing abilities, capped at max HP).

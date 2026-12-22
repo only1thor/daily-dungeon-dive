@@ -1,7 +1,7 @@
 // Skill (Skl) stat: governs the potency of Status and Healing effects (not
 // duration, and never damage — Atk governs damage). Skl 10 is the ×1.0 baseline.
 import assert from 'node:assert/strict';
-import { CLASSES, simulate, skillMult, effectPotency, damageTakenMult, healAmount, SKL_BASE } from '../src/game.js';
+import { CLASSES, simulate, skillMult, effectPotency, damageTakenMult, healAmount, SKL_BASE, attackPierce, partyDamageMult } from '../src/game.js';
 
 // Every class carries a numeric Skl stat next to hp/atk/def/spd.
 for (const [id, cls] of Object.entries(CLASSES)) {
@@ -129,6 +129,24 @@ function act(events, round, who, ability, target) {
   } finally {
     wiz.abilities = origAbilities;
     wiz.skl = origSkl;
+  }
+}
+
+// Skl applies to Active abilities only — Passives are never raised by it.
+{
+  const orig = { wizard: CLASSES.wizard.skl, ranger: CLASSES.ranger.skl, warrior: CLASSES.warrior.skl };
+  try {
+    CLASSES.ranger.skl = 50;
+    assert.equal(attackPierce('ranger', 0, 0.1), 0.30000000000000004, 'Keen Eye pierce must not scale with Skl');
+    CLASSES.warrior.skl = 50;
+    const st = { members: ['W'.repeat(64)], party: { ['W'.repeat(64)]: { hp: 100 } }, chars: { ['W'.repeat(64)]: { cls: 'warrior' } } };
+    assert.equal(partyDamageMult(st), 0.9, 'Bulwark reduction must not scale with Skl');
+    CLASSES.wizard.skl = 50;
+    // Attunement's extra curse round is a duration effect, not potency.
+    const a = CLASSES.wizard.abilities.find((x) => x.id === 'curse');
+    assert.equal(a.dot.turns, 3, 'Attunement duration stays 3+1 regardless of Skl');
+  } finally {
+    CLASSES.wizard.skl = orig.wizard; CLASSES.ranger.skl = orig.ranger; CLASSES.warrior.skl = orig.warrior;
   }
 }
 
