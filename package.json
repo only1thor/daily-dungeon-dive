@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --dev",
-    "test": "node test/sim.test.js && node test/tags.test.js && node test/qr.test.js && node test/invite.test.js && node test/relay.test.js && node test/e2e.test.js",
+    "test": "node test/sim.test.js && node test/tags.test.js && node test/flow.test.js && node test/qr.test.js && node test/invite.test.js && node test/relay.test.js && node test/e2e.test.js",
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {

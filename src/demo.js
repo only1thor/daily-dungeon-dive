@@ -4,7 +4,7 @@
 // demo always matches the current game. Nothing touches Nostr or the network.
 import { h, add, btn, topbar, typeBadge } from './ui/dom.js';
 import { charForm, validDraft, roster } from './ui/charform.js';
-import { gameScreen } from './ui/game.js';
+import { gameScreen, battleBusy } from './ui/game.js';
 import { simulate, CLASSES, TYPES, BOSSES } from './game.js';
 import { heroCanvas } from './sprites.js';
 import { botAction } from './bots.js';
@@ -80,6 +80,8 @@ function scheduleBots() {
   if (!game || !opts.auto) return;
   const st = game.state();
   if (st.phase !== 'battle') return;
+  // Let the boss-defeat aftermath and the next boss's entrance play out first.
+  if (battleBusy(game.s.id)) { botTimer = setTimeout(scheduleBots, 400); return; }
   const pk = st.waiting.find((m) => m !== app.identity.pk);
   if (!pk) return;
   // Let the hit numbers of a round that just resolved play out first.

@@ -7,7 +7,7 @@ See README.md for how it works and CLAUDE.md for the code rules.
 
 ```sh
 npm ci
-npm test        # sim, QR, invite link, relay politeness, 3-player e2e — must pass
+npm test        # sim, tags, boss handover, QR, invite link, relay politeness, 3-player e2e — must pass
 npm run build   # public/app.js, public/demo.js, public/sw.js (git-ignored)
 npm run dev     # http://localhost:8000
 ```
@@ -54,7 +54,33 @@ npm run dev     # http://localhost:8000
 - Wired into `src/game.js` as `force`, `range`, `effects` on each ability;
   `test/tags.test.js` enforces valid tags. Keep tags when adding abilities.
 
+## Boss-defeat handover (decided 2026-12-22)
+
+- **Rules** (`src/game.js`): the round ends the instant the last foe falls. No
+  further actions, and no curse/poison ticks, after that; the log stops at
+  `… falls!` + `… is defeated!`. Safe for games in progress: `startFight()` heals
+  and clears dots for the next boss anyway, so only the log of the killing round
+  changes.
+- Every log entry carries `fight`, `round` and `boss` tags so the screen knows
+  which round and boss a line belongs to.
+- **Screen staging** lives in `src/flow.js` (pure, no DOM; tested by
+  `test/flow.test.js`). `reconcile(view, st, now)` returns the screen's `view`:
+  `battle` → after the boss falls `aftermath` (the fallen boss stays on screen
+  while its final round's hit numbers play out, `aftermathMs(lines)`) → `intro`
+  (the next boss enters with a `.boss-in` name card and `.battle.intro` CSS
+  animation, `INTRO_MS` 1.7 s, no input) → `battle`.
+- `screenLines(view, st)` drops lines from any other boss: the new boss must NEVER
+  take the previous boss's damage numbers. `ui.played` (round key) plays each
+  round's numbers exactly once.
+- `ui/game.js` arms one `ui.timer` for `view.until` and re-renders; `battleBusy(id)`
+  lets the demo hold its bots during the transition. Input is ignored while
+  `stage !== 'battle'`.
+- Log steps are `LOG_START_MS` / `LOG_STEP_MS` in `src/flow.js` — `playLog` uses
+  them, so `aftermathMs` stays in sync with the animation.
+
 ## Tests
 
 `test/invite.test.js` covers link round-trip, re-open no-op, relay list, old link
-timestamp and bad payloads. `test/e2e.test.js` writes screenshot seeds to `test/out/`.
+timestamp and bad payloads. `test/flow.test.js` covers the boss-defeat handover
+(nothing acts after the boss falls, tagging, aftermath → intro → battle staging).
+`test/e2e.test.js` writes screenshot seeds to `test/out/`.

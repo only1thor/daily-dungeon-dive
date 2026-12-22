@@ -136,6 +136,17 @@ details > summary { cursor: pointer; color: #8cf; padding: 6px 0; }
 .foe.targetable .ptr, .hero.targetable .ptr { display: block; color: #ff6060; }
 @keyframes bob { 50% { translate: 0 -3px; } }
 
+/* next boss: walks in with a name card, after the previous one's last round played out */
+.battle.intro .foe { animation: foeIn .8s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes foeIn { from { opacity: 0; transform: translateX(-50%) translateY(30px) scale(.55); filter: brightness(4); } }
+.boss-in { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; text-align: center; pointer-events: none; background: radial-gradient(#000c, transparent 70%);
+  animation: bossIn 1.7s ease-out forwards; }
+.boss-in .bi-n { font-size: 11px; letter-spacing: 2px; color: #ffd84a; }
+.boss-in b { font-size: 22px; text-shadow: 2px 2px 0 #000; }
+.boss-in i { font-size: 12px; font-style: normal; color: #ccd; }
+@keyframes bossIn { 0% { opacity: 0; transform: scale(1.2); } 12% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
 .turns { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 4px 8px; background: #000;
   border-top: 2px solid #fff3; border-bottom: 2px solid #fff3; font-size: 11px; }
 .turns .l { color: #ffd84a; margin-right: 4px; font-weight: bold; }

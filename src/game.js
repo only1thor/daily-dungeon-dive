@@ -221,8 +221,10 @@ function startFight(st) {
 }
 
 function pushLog(st, entry) {
-  st.log.push(entry);
-  st.history.push(entry);
+  // Tagged so the battle screen can tell which round/boss a line belongs to.
+  const tagged = { ...entry, fight: st.fight, round: st.round, boss: st.boss };
+  st.log.push(tagged);
+  st.history.push(tagged);
   if (st.history.length > 60) st.history.shift();
 }
 
@@ -339,6 +341,10 @@ function resolveRound(st, chosen, rng) {
       }
     }
   }
+
+  // The round ends the moment the last foe falls: nobody else acts, and no curse
+  // or poison ticks after the boss is defeated.
+  if (!aliveEnemies().length) return;
 
   // End of round: damage over time.
   for (const e of st.enemies) {

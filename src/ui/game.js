@@ -2,12 +2,19 @@ import QRCode from 'qrcode';
 import { h, add, topbar, btn, copyText, typeBadge, hpbar } from './dom.js';
 import { charForm, validDraft, roster, addToRoster } from './charform.js';
 import { BOSSES, CLASSES, TYPES, typeMult, abilityReady, cooldownLeft } from '../game.js';
+import { reconcile, FIRST_VIEW, screenLines, roundKey, LOG_START_MS, LOG_STEP_MS } from '../flow.js';
 import { heroCanvas, enemyCanvas } from '../sprites.js';
 import { short } from '../util.js';
 
 const lobbyUi = {};  // per game: { editing, draft, save }
-const battleUi = {}; // per game: { sel, pending, seen }
+const battleUi = {}; // per game: { sel, pending, seen, fight, view, timer }
 let spriteScale = 1;  // last fitted --k, reused so re-renders don't jump
+
+// True while the battle screen is holding a defeated boss or introducing the next.
+export function battleBusy(id) {
+  const ui = battleUi[id];
+  return !!ui && ui.view.stage !== 'battle';
+}
 
 export function gameScreen(app, id) {
   const s = app.sessions.get(id);
@@ -120,12 +127,25 @@ function lobby(app, s, st) {
 function battle(app, s, st) {
   const me = app.identity.pk;
   const isMember = st.members.includes(me);
-  const ui = (battleUi[s.id] ||= { sel: isMember ? me : st.members[0], pending: null, seen: -1, fight: -1 });
+  const ui = (battleUi[s.id] ||= { sel: isMember ? me : st.members[0], pending: null, seen: -1, played: null, fight: -1,
+    view: { ...FIRST_VIEW }, timer: 0 });
   if (ui.fight !== st.fight) { ui.pending = null; ui.fight = st.fight; }
+
+  // The screen lags the state just after a boss falls: it holds the fallen boss
+  // while its final round plays out, then introduces the next one.
+  const now = Date.now();
+  const view = (ui.view = reconcile(ui.view, st, now));
+  const stage = view.stage, busy = stage !== 'battle';
+  if (ui.timer) clearTimeout(ui.timer);
+  ui.timer = busy ? setTimeout(() => { if (app.sessions.get(s.id)) app.render(); }, Math.max(0, view.until - now) + 20) : 0;
+
   const myChar = st.chars[me];
-  const myTurn = st.phase === 'battle' && st.waiting.includes(me);
+  const myTurn = !busy && st.phase === 'battle' && st.waiting.includes(me);
   if (!myTurn) ui.pending = null;
-  const boss = BOSSES[st.boss];
+  const boss = BOSSES[view.boss];
+  const foes = stage === 'aftermath'
+    ? BOSSES[view.boss].enemies.map((e, i) => ({ ...e, idx: i, hp: 0, max: e.hp, dots: [] }))
+    : st.enemies;
 
   const submit = (ab, target) => {
     app.sessions.publish(s.id, { t: 'act', fight: st.fight, round: st.round, ability: ab.id, target });
@@ -133,25 +153,31 @@ function battle(app, s, st) {
     ui.sel = me;
   };
   const click = (key) => {
+    if (busy) return;
     const ab = ui.pending;
-    if (ab && ab.target === 'enemy' && key[0] === 'e' && st.enemies[+key.slice(1)].hp > 0) return submit(ab, +key.slice(1));
+    if (ab && ab.target === 'enemy' && key[0] === 'e' && foes[+key.slice(1)].hp > 0) return submit(ab, +key.slice(1));
     if (ab && ab.target === 'ally' && key[0] !== 'e' && st.party[key].hp > 0) return submit(ab, key);
     ui.sel = key;
     app.render();
   };
 
   // ----- enemy half -----
-  const lead = st.enemies[0];
   const sky = h('div', { class: 'sky' }, h('div', { class: 'stars' }),
     h('div', { class: 'plate' },
       h('div', { class: 'plate-name' }, h('b', {}, boss.name), h('span', { class: 'small muted' }, ' ' + boss.title)),
-      h('div', { class: 'small' }, 'Boss ' + (st.boss + 1) + '/' + BOSSES.length)),
+      h('div', { class: 'small' }, 'Boss ' + (view.boss + 1) + '/' + BOSSES.length)),
     h('div', { class: 'shadow' }));
-  st.enemies.forEach((e, i) => {
+  if (stage === 'intro') {
+    sky.append(h('div', { class: 'boss-in' },
+      h('span', { class: 'bi-n' }, 'BOSS ' + (view.boss + 1) + ' / ' + BOSSES.length),
+      h('b', {}, boss.name),
+      h('i', {}, boss.title)));
+  }
+  foes.forEach((e, i) => {
     const key = 'e' + i;
     const targetable = ui.pending && ui.pending.target === 'enemy' && e.hp > 0;
     sky.append(h('div', {
-      class: 'foe pos' + i + (st.enemies.length === 1 ? ' solo' : '') + (e.hp <= 0 ? ' dead' : '') + (ui.sel === key ? ' sel' : '') + (targetable ? ' targetable' : ''),
+      class: 'foe pos' + i + (foes.length === 1 ? ' solo' : '') + (e.hp <= 0 ? ' dead' : '') + (ui.sel === key ? ' sel' : '') + (targetable ? ' targetable' : ''),
       id: 'u-' + key, onclick: () => click(key),
     },
     h('span', { class: 'ptr' }, '▼'),
@@ -161,7 +187,11 @@ function battle(app, s, st) {
 
   // ----- status strip -----
   let status;
-  if (st.phase === 'battle') {
+  if (stage === 'aftermath') {
+    status = h('div', { class: 'turns' }, h('span', { class: 'l' }, 'BOSS DEFEATED'));
+  } else if (stage === 'intro') {
+    status = h('div', { class: 'turns' }, h('span', { class: 'l' }, 'BOSS ' + (view.boss + 1) + '/' + BOSSES.length));
+  } else if (st.phase === 'battle') {
     status = h('div', { class: 'turns' }, h('span', { class: 'l' }, 'ROUND ' + st.round),
       st.members.filter((m) => st.party[m].hp > 0).map((m) =>
         h('span', { class: 'chip' + (st.waiting.includes(m) ? ' wait' : ' done') + (m === me ? ' youc' : '') },
@@ -180,7 +210,7 @@ function battle(app, s, st) {
     if (!pk) continue;
     const c = st.chars[pk], P = st.party[pk];
     const targetable = ui.pending && ui.pending.target === 'ally' && P.hp > 0;
-    const done = st.phase === 'battle' && P.hp > 0 && !st.waiting.includes(pk);
+    const done = !busy && st.phase === 'battle' && P.hp > 0 && !st.waiting.includes(pk);
     field.append(h('div', {
       class: 'hero ' + (pk === me ? 'you' : 'other') + (P.hp <= 0 ? ' dead' : '') + (ui.sel === pk ? ' sel' : '') + (targetable ? ' targetable' : ''),
       id: 'u-' + pk, style: { left: x + '%', bottom: y + '%' }, onclick: () => click(pk),
@@ -198,8 +228,8 @@ function battle(app, s, st) {
   panel.append(cols);
   const row = (k, v) => h('div', { class: 'r' }, h('em', {}, k), h('span', {}, v));
 
-  if (ui.sel && ui.sel[0] === 'e' && st.enemies[+ui.sel.slice(1)]) {
-    const e = st.enemies[+ui.sel.slice(1)];
+  if (ui.sel && ui.sel[0] === 'e' && foes[+ui.sel.slice(1)]) {
+    const e = foes[+ui.sel.slice(1)];
     add(left, h('h3', {}, e.name), h('div', { class: 'who' }, typeBadge(e.type)),
       row('HP', e.hp + '/' + e.max), row('ATK', e.atk), row('DEF', e.def), row('SPD', e.spd),
       e.dots.length ? row('Cursed', e.dots.map((d) => d.dmg + '×' + d.turns).join(', ')) : null);
@@ -223,6 +253,8 @@ function battle(app, s, st) {
       add(right, h('div', { class: 'lock' }, app.demo ? (app.demo.auto ? '🤖 A bot plays ' + c.name + '.' : '') : ['🔒 Played by ', h('b', {}, nameOf(st, pk)), '. You can look, but only they can give orders.'],
         st.phase === 'battle' ? h('div', { class: 'mt' }, st.waiting.includes(pk) ? 'Still choosing…' : P.hp > 0 ? '✓ Ready' : 'Knocked out') : null),
         app.demo && P.hp > 0 ? btn('Play as ' + c.name, () => app.demo.playAs(pk), 'small') : null);
+    } else if (busy) {
+      add(right, h('div', { class: 'lock' }, stage === 'aftermath' ? '⚔ ' + boss.name + ' is defeated!' : '⚔ ' + boss.name + ' approaches!'));
     } else if (st.phase !== 'battle') {
       add(right, h('div', { class: 'lock' }, '—'));
     } else if (P.hp <= 0) {
@@ -256,26 +288,33 @@ function battle(app, s, st) {
 
   // log / outcome
   const msg = h('div', { class: 'msg' });
-  if (st.phase === 'victory') {
+  if (stage === 'intro') {
+    add(msg, h('b', { class: 'good' }, '⚔ ' + boss.name + ' approaches!'));
+  } else if (!busy && st.phase === 'victory') {
     add(msg, h('b', {}, '🏆 Victory! All ' + BOSSES.length + ' bosses defeated.'), ' ', removeButton(app, s));
-  } else if (st.phase === 'defeat') {
+  } else if (!busy && st.phase === 'defeat') {
     add(msg, h('b', {}, '💀 The party has fallen to ' + boss.name + '.'), ' ',
       isMember ? btn('Retry this boss', () => app.sessions.publish(s.id, { t: 'retry', fight: st.fight }), 'small primary') : null);
-  } else if (myTurn && !ui.pending && ui.sel !== me) {
+  } else if (!busy && myTurn && !ui.pending && ui.sel !== me) {
     add(msg, h('b', { class: 'good' }, 'Your move! '), h('a', { href: '#', onclick: (e) => { e.preventDefault(); ui.sel = me; app.render(); } }, 'Open your actions'));
   }
-  const lines = st.log.length ? st.log : st.history.slice(-6);
+  const lines = screenLines(view, st);
   add(msg, h('div', { class: 'log' }, lines.map((l) => h('div', { class: 'll ' + (l.kind || '') }, l.text))));
   panel.append(msg);
 
-  const root = h('div', { class: 'battle', style: { '--k': String(spriteScale) } },
+  const root = h('div', { class: 'battle' + (stage === 'intro' ? ' intro' : ''), style: { '--k': String(spriteScale) } },
     topbar(app, s.name, true), sky, status, field, panel);
   fitSprites(root, sky, field);
 
-  // Play hit numbers for a round that resolved since we last looked.
-  if (ui.seen !== st.resolved) {
-    if (ui.seen !== -1) playLog(st.log);
+  // Play hit numbers once per resolved round, on the sprites they belong to: after a
+  // boss falls the screen is still on that boss, and the next one never inherits them.
+  const key = roundKey(lines);
+  if (ui.seen === -1) {
     ui.seen = st.resolved;
+    ui.played = key;
+  } else if (key && ui.played !== key) {
+    ui.played = key;
+    playLog(lines);
   }
   return root;
 }
@@ -307,6 +346,6 @@ function playLog(log) {
       }
       const cv = el.querySelector('canvas');
       if (cv && (l.kind === 'hit' || l.kind === 'hurt')) { cv.classList.remove('hit'); void cv.offsetWidth; cv.classList.add('hit'); }
-    }, 150 + i * 450);
+    }, LOG_START_MS + i * LOG_STEP_MS);
   });
 }
