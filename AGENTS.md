@@ -42,6 +42,13 @@ npm run dev     # http://localhost:8000
 - The UI "Share invite link" button uses `navigator.share`, falling back to copy.
   Not verifiable in chat — needs a look on a phone.
 
+## Ability tags (decided 2026-12-22)
+
+- Spec in `docs/ability-tags.md`. Every class ability carries three orthogonal tags:
+  force (Physical / Energy), range (Melee / Ranged), effect (Damage / Healing / Status).
+- Later mechanics and systems interact with these tags, so keep all three axes when
+  adding abilities. Not yet wired into `src/game.js` (no tag fields in `CLASSES` yet).
+
 ## Tests
 
 `test/invite.test.js` covers link round-trip, re-open no-op, relay list, old link
