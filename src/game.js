@@ -38,7 +38,7 @@ export function typeMult(attacker, defender) {
 // Passives never have ally-single; their foe-single always means the Boss.
 export const CLASSES = {
   wizard: {
-    name: 'Wizard', hp: 75, atk: 18, def: 7, spd: 10,
+    name: 'Wizard', hp: 75, atk: 18, def: 7, spd: 10, skl: 15,
     desc: 'Fragile caster: hits every foe at once and lays lingering curses.',
     passive: { id: 'attune', name: 'Attunement', force: 'energy', range: 'melee', target: 'self',
       desc: 'Curses you lay last 1 round longer.' },
@@ -46,11 +46,11 @@ export const CLASSES = {
       { id: 'bolt',  name: 'Arcane Bolt', force: 'energy', range: 'ranged', effects: ['damage'], target: 'foe-single', cd: 0, power: 1.1, desc: 'Reliable magic damage.' },
       { id: 'nova',  name: 'Nova',        force: 'energy', range: 'ranged', effects: ['damage'], target: 'foe-all',    cd: 2, power: 0.7, desc: 'Blast every foe.' },
       { id: 'curse', name: 'Curse',       force: 'energy', range: 'ranged', effects: ['damage', 'status'], target: 'foe-single', cd: 3, dot: { power: 0.5, turns: 3 }, desc: 'Damage at the end of each round for 3 rounds; Attunement adds 1.' },
-      { id: 'ward',  name: 'Ward',        force: 'energy', range: 'ranged', effects: ['status'], target: 'ally-single', cd: 2, shield: 0.3, priority: true, desc: 'Shield an ally for 30% of their max HP. Acts first.' },
+      { id: 'ward',  name: 'Ward',        force: 'energy', range: 'ranged', effects: ['status'], target: 'ally-single', cd: 2, shield: 0.3, priority: true, desc: 'Shield an ally for 30% of their max HP, boosted by Skl. Acts first.' },
     ],
   },
   ranger: {
-    name: 'Ranger', hp: 90, atk: 16, def: 9, spd: 14,
+    name: 'Ranger', hp: 90, atk: 16, def: 9, spd: 14, skl: 10,
     desc: 'Fast archer: quick shots, armour-piercing arrows, short cooldowns.',
     passive: { id: 'keen', name: 'Keen Eye', force: 'physical', range: 'ranged', target: 'foe-single',
       desc: 'Your attacks ignore 20% of the Boss\u2019s armour.' },
@@ -62,18 +62,43 @@ export const CLASSES = {
     ],
   },
   warrior: {
-    name: 'Warrior', hp: 130, atk: 17, def: 15, spd: 7,
+    name: 'Warrior', hp: 130, atk: 17, def: 15, spd: 7, skl: 12,
     desc: 'Slow and sturdy: protects the party and lands huge blows.',
     passive: { id: 'bulwark', name: 'Bulwark', force: 'physical', range: 'ranged', target: 'ally-all',
       desc: 'All allies take 10% less damage while you stand.' },
     abilities: [
       { id: 'strike', name: 'Strike',         force: 'physical', range: 'melee',  effects: ['damage'], target: 'foe-single', cd: 0, power: 1.0, desc: 'A steady swing.' },
       { id: 'crush',  name: 'Crushing Blow',  force: 'physical', range: 'melee',  effects: ['damage'], target: 'foe-single', cd: 3, power: 2.4, desc: 'Massive damage, long cooldown.' },
-      { id: 'taunt',  name: 'Taunt',          force: 'physical', range: 'ranged', effects: ['status'], target: 'self',       cd: 2, taunt: true, priority: true, desc: 'Foes must attack you this round; you take half damage.' },
-      { id: 'wall',   name: 'Shield Wall',    force: 'physical', range: 'ranged', effects: ['status'], target: 'ally-all',   cd: 3, guard: 0.65, priority: true, desc: 'The whole party takes 35% less damage this round.' },
+      { id: 'taunt',  name: 'Taunt',          force: 'physical', range: 'ranged', effects: ['status'], target: 'self',       cd: 2, taunt: true, priority: true, desc: 'Foes must attack you this round; you take half damage, more with Skl.' },
+      { id: 'wall',   name: 'Shield Wall',    force: 'physical', range: 'ranged', effects: ['status'], target: 'ally-all',   cd: 3, guard: 0.65, priority: true, desc: 'The whole party takes 35% less damage this round, boosted by Skl.' },
     ],
   },
 };
+
+// Skill (Skl) governs the potency of Status and Healing effects — never their
+// duration, and never damage (Atk does that). It scales powers directly, the
+// same way Atk scales damage, with Skl 10 as the ×1.0 baseline.
+export const SKL_BASE = 10;
+export function skillMult(skl) {
+  return skl / SKL_BASE;
+}
+
+// Potency of a status or healing effect whose base power is a fraction of the
+// target's max HP or of the normal effect (0.3 = 30%, 0.35 = 35%).
+export function effectPotency(skl, power) {
+  return power * skillMult(skl);
+}
+
+// A status that reduces incoming damage (Shield Wall's guard, Taunt's half)
+// gets stronger with Skl: the reduction grows, capped at 90%.
+export function damageTakenMult(skl, base, cap = 0.9) {
+  return 1 - Math.min(cap, (1 - base) * skillMult(skl));
+}
+
+// A healing ability restores `power` of the target's max HP, boosted by Skl.
+export function healAmount(skl, power, maxHp) {
+  return Math.min(maxHp, Math.round(maxHp * effectPotency(skl, power)));
+}
 
 // Passive mechanics, kept pure so the rules are testable and easy to read.
 // Keen Eye: the ranger ignores an extra 20% armour against the Boss (enemy 0).
@@ -321,17 +346,26 @@ function resolveRound(st, chosen, rng) {
             hurtEnemy(t, dmg);
           }
         }
+      } else if (ab.heal) {
+        const targets = ab.target === 'ally-all' ? living()
+          : ab.target === 'ally-single' && st.party[q.target] && st.party[q.target].hp > 0 ? [q.target] : [q.m];
+        for (const t of targets) {
+          const T = st.party[t];
+          const healed = Math.min(T.max - T.hp, healAmount(cls.skl, ab.heal, T.max));
+          T.hp += healed;
+          L({ text: nm + ' heals ' + st.chars[t].name + ' (+' + healed + ' HP).', kind: 'heal', target: t, fx: '+' + healed });
+        }
       } else if (ab.shield) {
         const t = st.party[q.target] && st.party[q.target].hp > 0 ? q.target : q.m;
         const T = st.party[t];
-        const amt = Math.round(T.max * ab.shield);
+        const amt = Math.round(T.max * effectPotency(cls.skl, ab.shield));
         T.shield = Math.max(T.shield, amt);
         L({ text: nm + ' wards ' + st.chars[t].name + ' (+' + amt + ' shield).', kind: 'buff', target: t, fx: '+' + amt });
       } else if (ab.taunt) {
         P.taunt = true;
         L({ text: nm + ' taunts the enemy!', kind: 'buff', target: q.m, fx: '!' });
       } else if (ab.guard) {
-        guard = Math.min(guard, ab.guard);
+        guard = Math.min(guard, damageTakenMult(cls.skl, ab.guard));
         L({ text: nm + ' raises a Shield Wall!', kind: 'buff', target: q.m, fx: '▣' });
       }
     } else {
@@ -352,7 +386,7 @@ function resolveRound(st, chosen, rng) {
       for (const m of targets) {
         const c = st.chars[m], cls = CLASSES[c.cls];
         let dmg = calc(e.atk, mv.power, e.type, c.type, cls.def);
-        dmg = Math.max(1, Math.round(dmg * guard * (st.party[m].taunt ? 0.5 : 1) * partyDamageMult(st)));
+        dmg = Math.max(1, Math.round(dmg * guard * (st.party[m].taunt ? damageTakenMult(cls.skl, 0.5) : 1) * partyDamageMult(st)));
         const r = hurtHero(m, dmg);
         dealt += r.dmg;
         L({ text: e.name + ' uses ' + mv.name + ' on ' + c.name + ': ' + r.dmg + (r.absorbed ? ' (' + r.absorbed + ' blocked)' : '') + '.' + effText(e.type, c.type),

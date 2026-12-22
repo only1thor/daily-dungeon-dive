@@ -89,9 +89,29 @@ npm run dev     # http://localhost:8000
 - Log steps are `LOG_START_MS` / `LOG_STEP_MS` in `src/flow.js` — `playLog` uses
   them, so `aftermathMs` stays in sync with the animation.
 
+## Skill stat (decided 2026-12-22)
+
+- Every class has a fifth stat, **Skill** (abbreviated **Skl**), next to
+  hp/atk/def/spd: Wizard 15, Ranger 10, Warrior 12. Skl 10 is the ×1.0 baseline.
+- Skl governs the **potency** of Status and Healing effects — never duration,
+  and never damage (Atk governs damage, including Curse's damage-over-time).
+  It scales potency directly like Atk scales damage: `skillMult(skl) = skl / 10`
+  (`SKL_BASE = 10`).
+- Pure helpers in `src/game.js`: `skillMult`, `effectPotency` (fraction powers,
+  e.g. Ward's shield), `damageTakenMult` (status damage reduction — Shield Wall,
+  Taunt — capped at 90%), `healAmount` (healing abilities, capped at max HP).
+- Applied: Ward's shield = base 30% × skillMult; Shield Wall's 35% reduction
+  and Taunt's 50% reduction grow with Skl; healing abilities (any ability with
+  `heal: <fraction>`) heal `healAmount`. No class currently has a Healing
+  ability, but the resolver branch is wired and tested.
+- `skl` is shown as `SKL` in the class picker stat line and the battle hero
+  panel. `test/skill.test.js` covers the stat, scaling, non-effect on damage,
+  and the healing path.
+
 ## Tests
 
 `test/invite.test.js` covers link round-trip, re-open no-op, relay list, old link
 timestamp and bad payloads. `test/flow.test.js` covers the boss-defeat handover
 (nothing acts after the boss falls, tagging, aftermath → intro → battle staging).
+`test/skill.test.js` covers the Skl stat and status/healing potency scaling.
 `test/e2e.test.js` writes screenshot seeds to `test/out/`.

@@ -245,7 +245,7 @@ function battle(app, s, st) {
     const pk = ui.sel, c = st.chars[pk], P = st.party[pk], cls = CLASSES[c.cls];
     add(left, h('h3', {}, c.name, ' · ', cls.name),
       h('div', { class: 'who' + (pk === me ? ' me' : '') }, pk === me ? '★ Your hero ' : nameOf(st, pk) + ' ', typeBadge(c.type)),
-      row('HP', P.hp + '/' + P.max), row('ATK', cls.atk), row('DEF', cls.def), row('SPD', cls.spd),
+      row('HP', P.hp + '/' + P.max), row('ATK', cls.atk), row('DEF', cls.def), row('SPD', cls.spd), row('SKL', cls.skl),
       P.shield ? row('Shield', P.shield) : null,
       P.dots.length ? row('Poison', P.dots.map((d) => d.dmg + '×' + d.turns).join(', ')) : null);
 

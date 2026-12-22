@@ -22,7 +22,7 @@ export function classInfo(clsId) {
   const c = CLASSES[clsId], p = c.passive;
   return h('div', { class: 'classinfo' },
     h('p', { class: 'small' }, c.desc),
-    h('div', { class: 'statline small' }, 'HP ' + c.hp + ' · ATK ' + c.atk + ' · DEF ' + c.def + ' · SPD ' + c.spd),
+    h('div', { class: 'statline small' }, 'HP ' + c.hp + ' · ATK ' + c.atk + ' · DEF ' + c.def + ' · SPD ' + c.spd + ' · SKL ' + c.skl),
     h('div', { class: 'ablhead small' }, 'Active Abilities'),
     h('ul', { class: 'ablist' }, c.abilities.map((a) =>
       h('li', {}, h('b', {}, a.name), a.cd ? h('span', { class: 'cd' }, ' cd ' + a.cd) : null, ' — ', a.desc))),

@@ -50,6 +50,14 @@ Passives use the same force and range tags, and a restricted Target set:
 Passives in `src/game.js` are `CLASSES[*].passive` with `id`, `name`, `force`,
 `range`, `target`, `desc`; `test/tags.test.js` enforces the rules above.
 
+### Skill (Skl) and effects
+
+Each class also has a **Skill (Skl)** stat. Skl governs the potency of **Status**
+and **Healing** effects only — never their duration, and never damage (Atk
+governs damage). It scales potency directly, the same way Atk scales damage,
+with Skl 10 as the ×1.0 baseline: a Status or Healing ability's power grows
+linearly with the caster's Skl.
+
 ## Trade-offs
 
 - A Damage-only ability deals more damage than a Damage & Healing ability (and a
